@@ -1,0 +1,98 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { categories, categoryTerms, type Category } from './collect';
+import { Button } from './components/ui/button';
+import './statistics.css';
+
+type Activity = {work_id: number; title: string; action: string; note: string | null};
+type Summary = {wanted: number; active: number; completed: number; completed_rounds: number; completed_works: number};
+type Data = {summary: Record<Category, Summary>; days: Record<string, Activity[]>};
+
+function calendar(year: number) {
+  const first = new Date(`${String(year).padStart(4, '0')}-01-01T00:00:00Z`);
+  const offset = (first.getUTCDay() + 6) % 7;
+  const dates: string[] = [];
+  for (const cursor = new Date(first); cursor.getUTCFullYear() === year; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+    dates.push(cursor.toISOString().slice(0, 10));
+  }
+  return {dates, offset};
+}
+
+function level(count: number) { return Math.min(4, count); }
+
+export function Statistics({timeZone, openWork, revision}: {timeZone: string; openWork: (id: number) => void; revision: number}) {
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const [category, setCategory] = useState<Category | ''>('');
+  const [selection, select] = useState('');
+  const [response, setResponse] = useState<{query: string; data?: Data; error?: string}>();
+  const [retry, setRetry] = useState(0);
+  const query = `${year}:${category}:${timeZone}`;
+  const cells = useRef<HTMLDivElement>(null);
+  const {dates, offset} = useMemo(() => calendar(year), [year]);
+  const weeks = Math.ceil((dates.length + offset) / 7);
+  useEffect(() => {
+    let current = true;
+    invoke<Data>('get_statistics', {year, category: category || null, timeZone})
+      .then(data => { if (current) setResponse({query, data}); })
+      .catch(reason => { if (current) setResponse({query, error: String(reason)}); });
+    return () => { current = false; };
+  }, [year, category, timeZone, revision, query, retry]);
+
+  const result = response?.query === query ? response : undefined;
+  const data = result?.data;
+  const selected = dates.includes(selection) ? selection : dates.includes(today) ? today : Object.keys(data?.days ?? {})[0] ?? dates[0];
+  const entries = data?.days[selected] ?? [];
+  const total = Object.values(data?.days ?? {}).reduce((sum, day) => sum + day.length, 0);
+  useEffect(() => {
+    const cell = cells.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    const viewport = cell?.closest<HTMLElement>('.stats-scroll');
+    if (!cell || !viewport) return;
+    const left = cell.getBoundingClientRect().left - viewport.getBoundingClientRect().left;
+    if (left < 34 || left + cell.offsetWidth > viewport.clientWidth - 4) {
+      viewport.scrollLeft += left - viewport.clientWidth / 2;
+    }
+  }, [selected, data]);
+
+  function move(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const steps: Record<string, number> = {ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1, Home: -dates.length, End: dates.length};
+    if (!(event.key in steps)) return;
+    event.preventDefault();
+    const next = Math.max(0, Math.min(index + steps[event.key], dates.length - 1));
+    select(dates[next]);
+    cells.current?.querySelectorAll('button')[next]?.focus();
+  }
+
+  return <section className="statistics" aria-label="个人统计">
+    {data && <div className="stats-summary" role="group" aria-label="收藏概览">{(Object.keys(categories) as Category[]).map(key => {
+      const summary = data.summary[key];
+      return <section key={key}><h2>{categories[key]}</h2><dl>{[summary.wanted, summary.active, summary.completed].map((value, index) =>
+        <div key={index}><dt>{categoryTerms[key].states[index]}</dt><dd>{value}</dd></div>)}</dl>
+        <p>累计完成 {summary.completed_works} 部作品 · {summary.completed_rounds} 轮</p></section>;
+    })}</div>}
+    <section className="stats-activity"><header><div><h2>活动日历</h2>{data && <p>全年 {total} 次活动</p>}</div>
+      <div className="stats-filters"><div role="group" aria-label="统计年份" className="stats-year">
+        <Button variant="ghost" aria-label="上一年" disabled={year <= 1} onClick={() => setYear(year - 1)}>‹</Button><span>{year} 年</span>
+        <Button variant="ghost" aria-label="下一年" disabled={year >= 9998} onClick={() => setYear(year + 1)}>›</Button></div>
+        <select aria-label="统计类别" value={category} onChange={event => setCategory(event.target.value as Category | '')}><option value="">全部类别</option>
+          {Object.entries(categories).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></div></header>
+      {result?.error ? <p role="alert">读取统计失败：{result.error} <Button variant="outline" onClick={() => setRetry(retry + 1)}>重试</Button></p> : !data ? <p role="status">正在读取统计…</p> : <>
+        <div className="stats-scroll"><div className="stats-calendar" style={{gridTemplateColumns: `2rem repeat(${weeks}, minmax(.68rem, 1fr))`}}>
+          {dates.map((date, index) => date.endsWith('-01') && <span key={date} className="month-label" style={{gridColumn: 2 + Math.floor((index + offset) / 7), gridRow: 1}}>{Number(date.slice(5, 7))}月</span>)}
+          {['一', '二', '三', '四', '五', '六', '日'].map((day, index) => <span key={day} className="weekday-label" style={{gridColumn: 1, gridRow: index + 2}}>周{day}</span>)}
+          <div ref={cells} className="stats-cells" role="group" aria-label="每日活动，方向键切换日期">{dates.map((date, index) => {
+            const count = data.days[date]?.length ?? 0;
+            const label = `${date}，${count} 次活动`;
+            return <button key={date} aria-label={label} title={label} aria-current={date === today ? 'date' : undefined} aria-pressed={date === selected} tabIndex={date === selected ? 0 : -1}
+              className="stats-cell" data-level={level(count)} style={{gridColumn: 2 + Math.floor((index + offset) / 7), gridRow: 2 + ((index + offset) % 7)}}
+              onKeyDown={event => move(event, index)} onClick={() => select(date)} />;
+          })}</div>
+        </div></div>
+        <footer><span>时区 · {timeZone}</span><div aria-label="活动次数从少到多" className="stats-legend">少 {[0, 1, 2, 3, 4].map(value => <i key={value} data-level={value}/>)} 多</div></footer>
+        <section className="stats-details" aria-live="polite"><h3><time dateTime={selected}>{new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long',timeZone:'UTC'}).format(new Date(`${selected}T00:00:00Z`))}</time><span>{entries.length} 次活动</span></h3>
+          {entries.length ? <ul>{entries.map((entry, index) => <li key={index}><span>{entry.action}</span><div><button onClick={() => openWork(entry.work_id)}>{entry.title}</button>{entry.note && <p>{entry.note}</p>}</div></li>)}</ul> : <p>这一天没有活动。</p>}
+        </section>
+      </>}
+    </section>
+  </section>;
+}

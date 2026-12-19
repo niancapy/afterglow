@@ -1,0 +1,8 @@
+{
+  "id": "steam",
+  "name": "Steam",
+  "description": "浏览 Steam 推荐、搜索游戏并查看商店资料。",
+  "version": "1.0.0",
+  "auth": "none",
+  "cover_hosts": ["shared.akamai.steamstatic.com", "shared.fastly.steamstatic.com", "shared.cloudflare.steamstatic.com", "cdn.akamai.steamstatic.com", "cdn.cloudflare.steamstatic.com"]
+}

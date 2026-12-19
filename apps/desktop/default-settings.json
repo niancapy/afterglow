@@ -1,0 +1,8 @@
+{
+  "layout": "grid5",
+  "timeZone": "Asia/Shanghai",
+  "proxy": { "mode": "system" },
+  "sync": { "enabled": false, "target": null },
+  "sourceEnabled": {},
+  "disabledSources": {}
+}

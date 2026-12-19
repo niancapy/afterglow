@@ -1,0 +1,9 @@
+{
+  "query": "tolkien",
+  "limit": 1,
+  "pages": [
+    {"message": {"total-results": 20, "items": [{"DOI": "10.1007/978-1-349-22133-2", "type": "book", "title": ["Tolkien"]}]}},
+    {"message": {"total-results": 20, "items": [{"DOI": "10.1057/9780230599987", "type": "book", "title": ["Tolkien"]}]}}
+  ],
+  "detail": {"message": {"DOI": "10.1057/9780230599987", "type": "book", "title": ["Tolkien"]}}
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="afterglow 余韵 Logo">
+  <defs>
+    <linearGradient id="afterglow-sun" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#F5B864" />
+      <stop offset="55%" stop-color="#EE8F5D" />
+      <stop offset="100%" stop-color="#E86A58" />
+    </linearGradient>
+  </defs>
+
+  <path d="M 164.1 219.5
+       A 94 94 0 1 1 347.9 219.5
+       C 308 232, 274 256, 256 290
+       C 238 256, 204 232, 164.1 219.5 Z" fill="url(#afterglow-sun)" />
+
+  <path d="M 256 336
+       C 272 268, 315 245, 352 234
+       C 392 222, 432 194, 464 152
+       C 452 214, 412 252, 362 266
+       C 312 280, 280 304, 264 348
+       Q 256 352, 248 348
+       C 232 304, 200 280, 150 266
+       C 100 252, 60 214, 48 152
+       C 80 194, 120 222, 160 234
+       C 197 245, 240 268, 256 336 Z" fill="#1F243D" />
+
+  <path d="M 130 298
+       A 128 128 0 0 0 382 298
+       A 139 139 0 0 1 130 298 Z" fill="#1F243D" />
+</svg>

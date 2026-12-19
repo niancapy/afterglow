@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "version": "1.0.0",
+  "source_id": "crossref.books",
+  "display_name": "Crossref Books",
+  "categories": ["book"],
+  "network": {"api_origins": ["https://api.crossref.org"], "asset_origins": []},
+  "search": {
+    "method": "GET",
+    "url": "https://api.crossref.org/works",
+    "query": {"query.title": "{query}", "filter": "type:book", "rows": "{limit}", "offset": "{offset}"},
+    "items_path": "/message/items",
+    "pagination": {"kind": "offset", "total_path": "/message/total-results"}
+  },
+  "detail": {"method": "GET", "url": "https://api.crossref.org/works/{external_id}", "item_path": "/message"},
+  "fields": {"external_id": "/DOI", "title": "/title/0"}
+}

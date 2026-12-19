@@ -1,0 +1,3 @@
+{"keyword":"三体","expected_id":9585,"checked_at":"2026-11-25T08:38:41.9685738+00:00","offset":0,"card":{"id":9585,"type":1,"name":"三体","name_cn":""},"detail":{"id":9585,"type":1,"name":"三体","name_cn":""},"出版社":"重庆出版社","ISBN":"9787536692930","status":"matched"}
+{"keyword":"老友记","expected_id":3864,"checked_at":"2026-11-25T08:38:51.3050723+00:00","offset":0,"card":{"id":3864,"type":6,"name":"Friends (Season 1)","name_cn":"老友记 第一季"},"detail":{"id":3864,"type":6,"name":"Friends (Season 1)","name_cn":"老友记 第一季"},"status":"matched"}
+{"keyword":"影之刃零","expected_id":437526,"checked_at":"2026-11-25T08:38:54.8818559+00:00","offset":0,"card":{"id":437526,"type":4,"name":"影之刃零","name_cn":"影之刃零"},"detail":{"id":437526,"type":4,"name":"影之刃零","name_cn":"影之刃零"},"status":"matched"}

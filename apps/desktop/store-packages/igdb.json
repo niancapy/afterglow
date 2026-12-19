@@ -1,0 +1,8 @@
+{
+  "id": "igdb",
+  "name": "IGDB",
+  "description": "浏览热门游戏，查询游戏平台、发行信息及封面。",
+  "version": "1.0.0",
+  "auth": "twitch",
+  "cover_hosts": ["images.igdb.com"]
+}

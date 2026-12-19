@@ -1,0 +1,33 @@
+{
+  "name": "afterglow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && vite build",
+    "start": "pwsh -NoProfile -File ../../tools/m0-bangumi.ps1 -Desktop",
+    "test:ui": "npm run build && node --test tests/desktop.test.mjs",
+    "desktop": "tauri build --debug --no-bundle",
+    "installer": "pwsh -NoProfile -File ../../tools/build-installer.ps1",
+    "installer:offline": "pwsh -NoProfile -File ../../tools/build-installer.ps1 -Offline"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.5",
+    "class-variance-authority": "0.7.1",
+    "cn": "^0.5.2",
+    "radix-ui": "^1.8.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@tauri-apps/cli": "2.12.6",
+    "@types/react": "19.3.2",
+    "@types/react-dom": "19.3.0",
+    "node-win-x64": "24.22.3",
+    "playwright-core": "1.62.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "8.3.8"
+  }
+}

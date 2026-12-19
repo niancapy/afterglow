@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { categories, type Category } from './collect';
+import { Dialog } from './dialog';
+import { Button } from './components/ui/button';
+import { CredentialHeading } from './plugin-settings';
+import type { Preferences } from './settings';
+
+export type Source = {id:string; name:string; description:string; version?:string|null; auth:'none'|'twitch'; categories:Category[]; discover?:boolean};
+
+export function useSources() {
+  const [sources, setSources] = useState<Source[]>();
+  const [error, setError] = useState('');
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    invoke<Source[]>('list_sources').then(list => {if (active) setSources(list);})
+      .catch(reason => {if (active) setError(`读取数据源失败：${reason}`);});
+    return () => {active = false;};
+  }, [attempt]);
+  const notice = error ? <p role="alert">{error} <Button variant="outline" onClick={() => {setError(''); retry(count => count + 1);}}>重试</Button></p>
+    : !sources && <p role="status">正在读取数据源…</p>;
+  return {sources,notice};
+}
+
+export function SourceManagement({enabled = {}, saving, save}: {enabled: Preferences['sourceEnabled']; saving: boolean; save: (changes: Record<string, boolean>) => void}) {
+  const {sources,notice} = useSources();
+  const [credentialActions, setCredentialActions] = useState<HTMLDivElement|null>(null);
+  const [draft, setDraft] = useState<Record<string, boolean>>({});
+  const changes = Object.fromEntries(Object.entries(draft).filter(([id, checked]) => checked !== (enabled[id] ?? true)));
+  const [submitted, setSubmitted] = useState<Record<string, boolean>>();
+  const confirmed = submitted && !saving && Object.entries(submitted).every(([id, checked]) => (enabled[id] ?? true) === checked);
+  useEffect(() => {
+    if (!confirmed) return;
+    const timer = setTimeout(() => setSubmitted(undefined), 2500);
+    return () => clearTimeout(timer);
+  }, [confirmed]);
+
+  return <>
+    <p className="mb-5 text-sm text-muted-foreground">停用后，所有类别都会停止向该来源发起新请求。已收藏的作品仍可查看和续记。</p>
+    <div ref={setCredentialActions} className="flex flex-wrap gap-2 empty:hidden mb-3"/>
+    {notice}
+    {sources && <fieldset className="grid gap-3" aria-label="启用的数据源" disabled={saving}>
+      {sources.map(source => {
+        const saved = enabled[source.id] ?? true;
+        const checked = draft[source.id] ?? saved;
+        const label = checked === saved ? (saved ? '已启用' : '已停用') : `待保存 · ${checked ? '启用' : '停用'}`;
+        return <section key={source.id} aria-label={source.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 rounded-md border p-3">
+          <div className="min-w-0 break-words">
+            <h3 className="font-medium">{source.name}</h3>
+            <p className="text-sm">{source.description}</p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-muted-foreground">
+              <span className="text-sm">支持类别：{source.categories.map(category => categories[category]).join('、')}</span>
+              {source.version && <small>版本 {source.version}</small>}
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" aria-label={source.name} aria-describedby={`enabled-${source.id}`} checked={checked}
+            onChange={event => {setSubmitted(undefined); setDraft({...draft, [source.id]:event.target.checked});}}/><span id={`enabled-${source.id}`}>{label}</span></label>
+          {source.auth === 'twitch' && <CredentialHeading pluginId={source.id} name={source.name} actions={credentialActions} disabled={saving}/>}
+        </section>;
+      })}
+    </fieldset>}
+    <footer className="mt-6 flex items-center justify-end gap-3 border-t pt-4">
+      <span role="status">{confirmed && '数据源设置已保存'}</span>
+      <Button disabled={!Object.keys(changes).length} aria-disabled={saving || undefined} onClick={() => {
+        if (saving) return;
+        setSubmitted(changes);
+        save(changes);
+      }}>{saving ? '保存中…' : '保存'}</Button>
+    </footer>
+  </>;
+}
+
+export function SearchSourceDialog({value, saved, close}: {value: Preferences; saved: (next: Preferences) => void; close: () => void}) {
+  const {sources,notice} = useSources();
+  const [disabled, setDisabled] = useState(value.disabledSources ?? {});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  function toggle(category: Category, id: string, enabled: boolean) {
+    setDisabled(previous => {
+      const ids = previous[category] ?? [];
+      return {...previous, [category]:enabled ? ids.filter(source => source !== id) : [...ids, id]};
+    });
+  }
+  async function save() {
+    setSaving(true);
+    setError('');
+    try {
+      const changes = Object.fromEntries((Object.keys(categories) as Category[])
+        .filter(category => JSON.stringify(disabled[category] ?? []) !== JSON.stringify(value.disabledSources?.[category] ?? []))
+        .map(category => [category, disabled[category]]));
+      if (Object.keys(changes).length) saved(await invoke<Preferences>('save_settings', {value:{disabledSources:changes}}));
+      close();
+    } catch (reason) {
+      setError(`保存数据源失败：${reason}`);
+    } finally {setSaving(false);}
+  }
+
+  return <Dialog title="搜索数据源" close={() => {if (!saving) close();}}>
+    <p className="mb-5 text-sm text-muted-foreground">按类别选择搜索时使用的来源。</p>
+    {notice}
+    {sources && <div className="source-groups">{(Object.keys(categories) as Category[]).map(category => <fieldset key={category} disabled={saving}>
+      <legend>{categories[category]}</legend>
+      <div className="source-options">{sources.filter(source => source.categories.includes(category)).map(source => {
+        const globallyOff = value.sourceEnabled?.[source.id] === false;
+        return <label key={source.id}><input type="checkbox" disabled={globallyOff} checked={!globallyOff && !disabled[category]?.includes(source.id)}
+          onChange={event => toggle(category, source.id, event.target.checked)}/>{source.name}{globallyOff && '（已在设置中停用）'}</label>;
+      })}
+      </div>
+    </fieldset>)}</div>}
+    {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+    <footer className="mt-6 flex justify-end border-t pt-4"><Button disabled={saving || !sources} onClick={() => void save()}>{saving ? '保存中…' : '保存'}</Button></footer>
+  </Dialog>;
+}

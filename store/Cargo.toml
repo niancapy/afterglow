@@ -1,0 +1,16 @@
+[package]
+name = "afterglow-store"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jiff = "0.2"
+rusqlite = { version = "=0.43.0", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+sha2 = "0.11"
+base64 = "0.22"
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }

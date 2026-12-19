@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.dpapi
+*.log
+*.sqlite3*
+settings.json
+library.json
+library.lock
+settings.lock
+/.alma/
+/.codex/
+/Afterglow/
