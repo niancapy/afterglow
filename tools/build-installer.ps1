@@ -40,7 +40,7 @@ if ($Offline) {
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 $name = "$($config.productName)_$($config.version)_x64"
-$variant = if ($Offline) { 'offline' } else { 'light' }
+$variant = if ($Offline) { 'offline' } else { 'standard' }
 $dir = 'src-tauri/target/release/bundle/nsis'
 Move-Item -LiteralPath "$dir/$name-setup.exe" -Destination "$dir/$name-$variant-setup.exe" -Force
 Write-Host "$dir/$name-$variant-setup.exe"

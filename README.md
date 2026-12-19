@@ -4,13 +4,20 @@
 <h1 align="center">Afterglow · 余韵</h1>
 <p align="center">在 Windows 和 Android 上记录读过的书、看过的影视和玩过的游戏。收藏存在本机，断网也能接着记。</p>
 <p align="center">
+  <a href="https://github.com/niancapy/afterglow/releases/tag/v0.2.0">下载 v0.2.0</a> ·
   <a href="#第一次使用">第一次使用</a> ·
   <a href="#备份与换机">备份与换机</a> ·
   <a href="#从源码运行">从源码运行</a> ·
   <a href="#构建-android-安装包">构建 Android 安装包</a>
 </p>
 
-![Afterglow 开发版的书籍页，按想读和在读分组，显示各版本、阅读进度与最近感想](docs/images/bookshelf.png)
+| 下载 | 适用设备 |
+| --- | --- |
+| [Windows 完整离线包](https://github.com/niancapy/afterglow/releases/download/v0.2.0/Afterglow_0.2.0_x64-offline-setup.exe) · 300.56 MiB | Windows x64。内含完整 WebView2 运行时，安装时可断网。网络慢或不确定电脑上是否有 WebView2 时选这个。 |
+| [Android APK](https://github.com/niancapy/afterglow/releases/download/v0.2.0/Afterglow_0.2.0_android.apk) · 31.39 MiB | Android 8.0 及以上，支持 ARM64 和 x86_64。请使用 Chromium 111 或更新版本的系统 WebView。 |
+| [Windows 标准包](https://github.com/niancapy/afterglow/releases/download/v0.2.0/Afterglow_0.2.0_x64-standard-setup.exe) · 8.43 MiB | Windows x64。安装时自动检测 WebView2，缺少时联网下载。 |
+
+![Windows 书架按想读和在读分组，显示版本、阅读进度与最近感想](docs/images/bookshelf.png)
 
 <p align="center">
   <img src="docs/images/android-library.png" width="30%" alt="Android 收藏页，展示在读书籍、章节进度和最近感想">
@@ -22,20 +29,20 @@
 
 ## 第一次使用
 
-打开余韵，默认进入「书籍」。电脑用左侧栏切换类别，手机在「收藏」顶部切换「书籍」「影视」「游戏」。手机底部还可以打开搜索、个人统计和设置。
+打开余韵，默认进入「书籍」。电脑用左侧栏切换类别，手机在「收藏」顶部切换「书籍」「影视」「游戏」。
 
-1. **收藏一个版本。** 点「手动收藏」填写书名和版本，例如《三体》第一部。联网时也可以点「搜索并加入」，核对版本和封面后再收藏。
-2. **记下读到哪里。** 打开「想读」里的作品，点「开始阅读」，选择按章记录。读完第 3 章后填 3，下次读到第 7 章时填 7，本轮会显示「读完第 4–7 章」。总量可以留空。
-3. **给下次留句话。** 写下感想，过几个月打开仍能看到上次的进度。重读时可以另开一轮，第一次读的感想和完成日期都能回看。
+1. **收藏第一本书。** 电脑点「手动收藏」，手机点右上角的「＋」。填写标题，例如「三体 第一部」，选择「想读」并保存。也可以在搜索页查找作品，核对版本和封面后再收藏。
+2. **记下读到哪里。** 打开作品，点「开始阅读」，选择按章记录。读到第 3 章，在「累计到」填 3 并点对号。下次填 7，本轮会显示「读完第 4–7 章」。总量可以留空。
+3. **给下次留句话。** 点灯泡写感想。再次打开作品，进度和最近感想就在一起。重读时可以另开一轮，第一次读的感想和完成日期都能回看。
 
 ## 找回记录
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
-| 找一本只记得几句感想的书 | 在收藏的筛选框输入标题、版本或最近感想中的词。电脑上按 `Ctrl + F` 聚焦，`Enter` 打开首项，`Esc` 回到原位置。 |
+| 找一本只记得几句感想的书 | 在收藏的筛选框输入标题、版本或最近感想中的词。电脑上按 `Ctrl + F` 聚焦，`Enter` 打开首项。在筛选框按 `Esc` 清空关键词，回到原来的浏览位置。 |
 | 在书籍、影视和游戏之间切换 | 每个类别在本次会话中分别记住筛选条件和浏览位置。页头可切换大小卡片、详细列表和紧凑列表。 |
 | 找回某天看完的作品 | 打开「个人统计」选择年份和类别，手机上还能选择月份。点日期查看当天的进度和感想。 |
-| 把本机没找到的作品加入收藏 | 点「去数据源搜索」带入关键词，确认后点「搜索作品」。 |
+| 把本机没找到的作品加入收藏 | 点「去数据源搜索」带入关键词，点「搜索作品」开始联网查询。也可以直接点「手动收藏」，标题和类别会自动填好。 |
 
 ### 在线资料与同步
 
@@ -96,7 +103,7 @@ npm run desktop
 | `npm run installer` | 标准安装包，已安装 WebView2 时直接使用，缺少时由内置引导程序联网安装 |
 | `npm run installer:offline` | 离线大包，自带完整 WebView2 运行时，适合网络受限的电脑 |
 
-两种打包命令均使用 PowerShell 7，输出在 `src-tauri/target/release/bundle/nsis/`，文件名分别以 `-light-setup.exe` 和 `-offline-setup.exe` 结尾。
+两种打包命令均使用 PowerShell 7，输出在 `src-tauri/target/release/bundle/nsis/`，文件名分别以 `-standard-setup.exe` 和 `-offline-setup.exe` 结尾。
 
 ### 构建 Android 安装包
 
@@ -134,4 +141,4 @@ npm run android -- --debug
 | [Android 工程](apps/desktop/src-tauri/gen/android) | Kotlin 原生入口、系统返回、屏幕边缘与软键盘适配、Gradle 构建 |
 | [store](store) | JSON 个人库、轮次与进度规则、内存 SQLite 校验和统计查询 |
 
-[产品需求](docs/PRD.md) · [桌面设计](DESIGN.md) · [数据模型](docs/data-model.md) · [数据源规范](docs/data-source-plugin-v1.md)
+[产品需求](docs/PRD.md) · [界面设计](DESIGN.md) · [数据模型](docs/data-model.md) · [数据源规范](docs/data-source-plugin-v1.md)
