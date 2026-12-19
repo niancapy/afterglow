@@ -2,43 +2,60 @@
   <img src="apps/desktop/public/afterglow.svg" width="112" height="112" alt="">
 </p>
 <h1 align="center">Afterglow · 余韵</h1>
-<p align="center">在 Windows 上记录读过的书、看过的影视和玩过的游戏。收藏存在本机，断网也能接着记。</p>
+<p align="center">在 Windows 和 Android 上记录读过的书、看过的影视和玩过的游戏。收藏存在本机，断网也能接着记。</p>
 <p align="center">
   <a href="#第一次使用">第一次使用</a> ·
   <a href="#备份与换机">备份与换机</a> ·
-  <a href="#从源码运行">从源码运行</a>
+  <a href="#从源码运行">从源码运行</a> ·
+  <a href="#构建-android-安装包">构建 Android 安装包</a>
 </p>
 
 ![Afterglow 开发版的书籍页，按想读和在读分组，显示各版本、阅读进度与最近感想](docs/images/bookshelf.png)
 
-*上图使用示例收藏。*
+<p align="center">
+  <img src="docs/images/android-library.png" width="30%" alt="Android 收藏页，展示在读书籍、章节进度和最近感想">
+  <img src="docs/images/android-progress.png" width="30%" alt="作品详情，可在底部更新章节进度或写感想">
+  <img src="docs/images/android-calendar.png" width="30%" alt="个人统计月历和所选日期的活动明细">
+</p>
+
+*Windows 与 Android 截图均使用示例收藏。*
 
 ## 第一次使用
 
-通过[源码构建](#从源码运行)启动应用。打开 Afterglow 后，从「书籍」开始，也可以在侧栏切换到「影视」或「游戏」。
+打开余韵，默认进入「书籍」。电脑用左侧栏切换类别，手机在「收藏」顶部切换「书籍」「影视」「游戏」。手机底部还可以打开搜索、个人统计和设置。
 
 1. **收藏一个版本。** 点「手动收藏」填写书名和版本，例如《三体》第一部。联网时也可以点「搜索并加入」，核对版本和封面后再收藏。
 2. **记下读到哪里。** 打开「想读」里的作品，点「开始阅读」，选择按章记录。读完第 3 章后填 3，下次读到第 7 章时填 7，本轮会显示「读完第 4–7 章」。总量可以留空。
 3. **给下次留句话。** 写下感想，过几个月打开仍能看到上次的进度。重读时可以另开一轮，第一次读的感想和完成日期都能回看。
 
-## 在开发版里找回记录
+## 找回记录
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
-| 找一本只记得几句感想的书 | 在书架按 `Ctrl + F`，输入标题、版本或最近感想中的词。`Enter` 打开首项，`Esc` 回到原位置。 |
+| 找一本只记得几句感想的书 | 在收藏的筛选框输入标题、版本或最近感想中的词。电脑上按 `Ctrl + F` 聚焦，`Enter` 打开首项，`Esc` 回到原位置。 |
 | 在书籍、影视和游戏之间切换 | 每个类别在本次会话中分别记住筛选条件和浏览位置。页头可切换大小卡片、详细列表和紧凑列表。 |
-| 找回某天看完的作品 | 打开「个人统计」，选择年份和类别，再点日期查看明细。统计时区可在「设置 → 系统设置」更改。 |
+| 找回某天看完的作品 | 打开「个人统计」选择年份和类别，手机上还能选择月份。点日期查看当天的进度和感想。 |
 | 把本机没找到的作品加入收藏 | 点「去数据源搜索」带入关键词，确认后点「搜索作品」。 |
 
 ### 在线资料与同步
 
-书籍可查微信读书、起点中文网、豆瓣和 Bangumi，影视可查 IMDb、豆瓣和 Bangumi，游戏可查 Steam、IGDB 和 Bangumi。可以在「设置 → 数据源管理」停用来源，也可以在搜索页按类别选择来源。某一来源失败时，可以单独重试。
+书籍可查微信读书、起点中文网、豆瓣和 Bangumi，影视可查 IMDb、豆瓣和 Bangumi，游戏可查 Steam 和 Bangumi。可以在设置里停用来源，也可以在搜索页按类别选择来源。某一来源失败时，可以单独重试。
 
-使用 IGDB 时，在「数据源管理」点 IGDB 旁的齿轮，填写自己的 Twitch Client ID 和 Client Secret。Steam 可直接使用。代理选项在「设置 → 系统设置」，默认跟随系统。
+Windows 还支持 IGDB。在「数据源管理」点 IGDB 旁的齿轮，填写自己的 Twitch Client ID 和 Client Secret。两端的 Bangumi 默认跟随系统代理，也可以设置为直连或使用免认证 HTTP 代理。其他内置来源直连。
 
-本机手录与续记可以离线使用。跨设备同步默认关闭，按需在「设置 → 同步设置」配置自己的 Git、WebDAV 或 S3 存储。同步内容包含个人记录和图片，请选择只有你或受信任的人能访问的位置。 本地 Git 仓库路径可写为 `~/Repos/afterglow-data.git`。
+Windows 可在「设置 → 同步设置」配置自己的 Git、WebDAV 或 S3 存储，默认关闭。本地 Git 仓库路径可写为 `~/Repos/afterglow-data.git`。同步内容包含个人记录和图片，请选择受信任的私有位置。手机和电脑之间可以用下面的备份文件互转。
 
 ## 备份与换机
+
+### 手机与电脑互转
+
+1. 在手机打开「设置 → 系统与备份」，或在电脑打开「设置 → 系统设置」。点「导出备份」，把 `Afterglow.json` 保存到自己能找回的位置。文件包含进度、私人感想和图片，最大 64 MiB，请妥善保管。
+2. 把文件传到另一台设备，点「导入备份」并选择文件。核对新增、合并感想、重复和待选择的作品数量。
+3. 有冲突时逐部选择版本。选择备份会替换该作品的完整记录。点「确认合并」才会写入。只在本机的作品会保留。时区、来源设置、代理和同步凭据留在各自设备。
+
+Android 在应用私有目录保存个人库。卸载或清除应用数据前，先导出到应用外的目录。覆盖安装需要相同的签名。
+
+### Windows 整个文件夹备份
 
 1. 关闭 Afterglow，打开个人库目录。本文用 `~` 表示当前用户的主目录。个人库默认位于 `~/Documents/Afterglow/`，Windows「文档」已重定向时请从系统的「文档」进入 `Afterglow`。
 2. 将 `library.json`、`works/` 和 `assets/` 一起复制到同一个备份文件夹。作品、轮次和感想在 `works/`，已缓存的图片在 `assets/`。
@@ -76,10 +93,26 @@ npm run desktop
 | `npm run test:ui` | 构建前端并验证界面交互 |
 | `cargo test --locked --manifest-path src-tauri/Cargo.toml` | 验证桌面宿主 |
 | `cargo test --locked --manifest-path ../../store/Cargo.toml` | 验证存储、升级和重启读回 |
-| `npm run installer` | 轻量包，已安装 WebView2 时直接使用，缺少时由内置引导程序联网安装 |
+| `npm run installer` | 标准安装包，已安装 WebView2 时直接使用，缺少时由内置引导程序联网安装 |
 | `npm run installer:offline` | 离线大包，自带完整 WebView2 运行时，适合网络受限的电脑 |
 
 两种打包命令均使用 PowerShell 7，输出在 `src-tauri/target/release/bundle/nsis/`，文件名分别以 `-light-setup.exe` 和 `-offline-setup.exe` 结尾。
+
+### 构建 Android 安装包
+
+支持 Android 8.0（API 26）及以上的 ARM64 手机和 x86_64 模拟器。界面依赖 Android System WebView，请使用 Chromium 111 或更新的内核。
+
+以下命令在 Windows x64 的 `apps/desktop` 目录运行。先安装上述开发工具和前端依赖。Android 构建另用 PowerShell 7、JDK 21、Android SDK 命令行工具、Platform 37、Build Tools 37.0.0、Platform Tools 和 NDK r29。将 `JAVA_HOME`、`ANDROID_HOME` 指向本机的 JDK 和 SDK 目录。Windows 需允许创建符号链接，可打开系统开发者模式。
+
+```powershell
+$env:NDK_HOME = Join-Path $env:ANDROID_HOME 'ndk/29.0.14206865'
+rustup target add aarch64-linux-android x86_64-linux-android
+npm run android -- --debug
+```
+
+调试包位于 `src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，可直接安装。只调试模拟器时可运行 `npm run android -- --debug --target x86_64`。首次构建请使用上述命令生成 Tauri 插件配置，再用 Android Studio 打开 `src-tauri/gen/android`。
+
+运行 `npm run android` 构建双架构发布包，输出为 `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk`。分发前用自己的密钥签名并验签。请将密钥和口令保存在仓库外，后续升级沿用同一密钥。
 
 <details>
 <summary>可选的 Bangumi 代理联调</summary>
@@ -96,8 +129,9 @@ npm run desktop
 
 | 目录 | 职责 |
 | --- | --- |
-| [apps/desktop/src](apps/desktop/src) | React、TypeScript 和 Tailwind CSS 界面，使用 Vite 构建 |
-| [apps/desktop/src-tauri](apps/desktop/src-tauri) | Tauri 2 与 Rust 宿主，负责本地设置、数据源请求和同步 |
+| [apps/desktop/src](apps/desktop/src) | Windows 和 Android 共用的 React、TypeScript 和 Tailwind CSS 界面 |
+| [apps/desktop/src-tauri](apps/desktop/src-tauri) | Tauri 2 与 Rust 宿主，负责本地设置、数据源、备份和 Windows 同步 |
+| [Android 工程](apps/desktop/src-tauri/gen/android) | Kotlin 原生入口、系统返回、屏幕边缘与软键盘适配、Gradle 构建 |
 | [store](store) | JSON 个人库、轮次与进度规则、内存 SQLite 校验和统计查询 |
 
 [产品需求](docs/PRD.md) · [桌面设计](DESIGN.md) · [数据模型](docs/data-model.md) · [数据源规范](docs/data-source-plugin-v1.md)
