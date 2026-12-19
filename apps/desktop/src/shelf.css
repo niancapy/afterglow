@@ -33,9 +33,16 @@
   .status-tabs {width:100%; justify-content:space-between; gap:.25rem; border-bottom:1px solid var(--color-border);}
   .shelf-find {width:100%;}
 }
-@container (max-width:21rem) {
-  .status-tabs button {font-size:.8125rem; gap:.125rem;}
+@container (max-width:27rem) {
+  .status-tabs {display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:0;}
+  .status-tabs button {flex-direction:column; gap:0; height:3rem; font-size:.875rem;}
+  .status-tabs .count {font-size:.75rem;}
 }
+.android-shell .shelf-filters {padding-bottom:.5rem;}
+.android-shell .status-tabs button {min-width:48px;}
+.android-shell .shelf-find input {padding-right:.75rem;}
+.android-shell .shelf-find:has(button) input {padding-right:4rem;}
+.android-shell .shelf-find button {right:0;}
 .shelf-month + .shelf-month {margin-top:1.5rem;}
 .shelf-month h3 {font-size:.9rem; font-weight:600; margin-bottom:.7rem; border-bottom:1px solid var(--color-border); padding-bottom:.35rem;}
 .shelf-caption .pass-label {width:fit-content; padding:.05rem .4rem; background:var(--color-muted); border-radius:.25rem;}
@@ -47,6 +54,11 @@
   .shelf-grid4,.shelf-grid5 {column-gap:.75rem;}
 }
 :is(.shelf-grid4,.shelf-grid5,.search-grid) {grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card-min)),1fr));}
+@container (min-width:16rem) and (max-width:27rem) {
+  .shelf-grid4 {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .shelf-grid5,.search-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .shelf-grid4,.shelf-grid5,.search-grid {--card-max:100%; column-gap:.75rem;}
+}
 :is(.shelf-grid4,.shelf-grid5) > li,.search-grid > * {max-width:var(--card-max); min-width:0;}
 .search-saved-result {display:grid; grid-template-rows:1fr auto; align-content:start; font-size:.8rem; overflow-wrap:anywhere;}
 :is(.shelf-grid4,.shelf-grid5,.search-grid) {grid-auto-rows:1fr;}
@@ -85,6 +97,12 @@
 .first-collection h2 {margin-block:1.5rem 1rem; font-size:1.25rem;}
 .first-collection .collect-actions {justify-content:center; gap:.75rem;}
 .first-collection img {width:min(9rem,24vh);}
+.android-shell .first-collection {min-height:calc(100dvh - 13rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));}
+@media (max-height:480px) {
+  .first-collection {padding-block:.5rem;}
+  .first-collection h2 {margin-block:.5rem;}
+  .first-collection img {width:18vh;}
+}
 .shelf-compact,.shelf-detail {grid-template-columns:minmax(0,1fr); gap:0;}
 .shelf-compact .shelf-card,.shelf-detail .shelf-card {grid-template-columns:2.5rem minmax(0,1fr); gap:.9rem; align-items:center; padding:.5rem .25rem; border-bottom:1px solid var(--color-border);}
 .shelf-detail .shelf-card {grid-template-columns:4.5rem minmax(0,1fr); padding-block:.85rem;}

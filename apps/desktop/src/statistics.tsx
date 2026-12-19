@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { invoke } from '@tauri-apps/api/core';
 import { categories, categoryTerms, type Category } from './collect';
 import { Button } from './components/ui/button';
+import { isAndroid } from './platform';
 import './statistics.css';
 
 type Activity = {work_id: number; title: string; action: string; note: string | null};
@@ -42,9 +43,13 @@ export function Statistics({timeZone, openWork, revision}: {timeZone: string; op
   const result = response?.query === query ? response : undefined;
   const data = result?.data;
   const selected = dates.includes(selection) ? selection : dates.includes(today) ? today : Object.keys(data?.days ?? {})[0] ?? dates[0];
+  const month = selected.slice(0, 7);
+  const visibleDates = isAndroid ? dates.filter(date => date.startsWith(month)) : dates;
+  const firstDay = isAndroid ? (dates.indexOf(visibleDates[0]) + offset) % 7 : offset;
   const entries = data?.days[selected] ?? [];
   const total = Object.values(data?.days ?? {}).reduce((sum, day) => sum + day.length, 0);
   useEffect(() => {
+    if (isAndroid) return;
     const cell = cells.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
     const viewport = cell?.closest<HTMLElement>('.stats-scroll');
     if (!cell || !viewport) return;
@@ -55,11 +60,13 @@ export function Statistics({timeZone, openWork, revision}: {timeZone: string; op
   }, [selected, data]);
 
   function move(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const steps: Record<string, number> = {ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1, Home: -dates.length, End: dates.length};
+    const horizontal = isAndroid ? 1 : 7;
+    const vertical = isAndroid ? 7 : 1;
+    const steps: Record<string, number> = {ArrowLeft: -horizontal, ArrowRight: horizontal, ArrowUp: -vertical, ArrowDown: vertical, Home: -visibleDates.length, End: visibleDates.length};
     if (!(event.key in steps)) return;
     event.preventDefault();
-    const next = Math.max(0, Math.min(index + steps[event.key], dates.length - 1));
-    select(dates[next]);
+    const next = Math.max(0, Math.min(index + steps[event.key], visibleDates.length - 1));
+    select(visibleDates[next]);
     cells.current?.querySelectorAll('button')[next]?.focus();
   }
 
@@ -74,18 +81,23 @@ export function Statistics({timeZone, openWork, revision}: {timeZone: string; op
       <div className="stats-filters"><div role="group" aria-label="统计年份" className="stats-year">
         <Button variant="ghost" aria-label="上一年" disabled={year <= 1} onClick={() => setYear(year - 1)}>‹</Button><span>{year} 年</span>
         <Button variant="ghost" aria-label="下一年" disabled={year >= 9998} onClick={() => setYear(year + 1)}>›</Button></div>
+        {isAndroid && <select aria-label="统计月份" value={month} onChange={event => select(`${event.target.value}-01`)}>
+          {dates.filter(date => date.endsWith('-01')).map(date => <option key={date} value={date.slice(0, 7)}>{Number(date.slice(5, 7))} 月</option>)}
+        </select>}
         <select aria-label="统计类别" value={category} onChange={event => setCategory(event.target.value as Category | '')}><option value="">全部类别</option>
           {Object.entries(categories).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></div></header>
       {result?.error ? <p role="alert">读取统计失败：{result.error} <Button variant="outline" onClick={() => setRetry(retry + 1)}>重试</Button></p> : !data ? <p role="status">正在读取统计…</p> : <>
-        <div className="stats-scroll"><div className="stats-calendar" style={{gridTemplateColumns: `2rem repeat(${weeks}, minmax(.68rem, 1fr))`}}>
-          {dates.map((date, index) => date.endsWith('-01') && <span key={date} className="month-label" style={{gridColumn: 2 + Math.floor((index + offset) / 7), gridRow: 1}}>{Number(date.slice(5, 7))}月</span>)}
-          {['一', '二', '三', '四', '五', '六', '日'].map((day, index) => <span key={day} className="weekday-label" style={{gridColumn: 1, gridRow: index + 2}}>周{day}</span>)}
-          <div ref={cells} className="stats-cells" role="group" aria-label="每日活动，方向键切换日期">{dates.map((date, index) => {
+        <div className="stats-scroll"><div className="stats-calendar" style={isAndroid ? undefined : {gridTemplateColumns: `2rem repeat(${weeks}, minmax(.68rem, 1fr))`}}>
+          {!isAndroid && dates.map((date, index) => date.endsWith('-01') && <span key={date} className="month-label" style={{gridColumn: 2 + Math.floor((index + offset) / 7), gridRow: 1}}>{Number(date.slice(5, 7))}月</span>)}
+          {['一', '二', '三', '四', '五', '六', '日'].map((day, index) => <span key={day} className="weekday-label" style={isAndroid ? undefined : {gridColumn: 1, gridRow: index + 2}}>{!isAndroid && '周'}{day}</span>)}
+          <div ref={cells} className="stats-cells" role="group" aria-label="每日活动，方向键切换日期">{visibleDates.map((date, index) => {
             const count = data.days[date]?.length ?? 0;
             const label = `${date}，${count} 次活动`;
+            const week = Math.floor((index + firstDay) / 7);
+            const weekday = (index + firstDay) % 7;
             return <button key={date} aria-label={label} title={label} aria-current={date === today ? 'date' : undefined} aria-pressed={date === selected} tabIndex={date === selected ? 0 : -1}
-              className="stats-cell" data-level={level(count)} style={{gridColumn: 2 + Math.floor((index + offset) / 7), gridRow: 2 + ((index + offset) % 7)}}
-              onKeyDown={event => move(event, index)} onClick={() => select(date)} />;
+              className="stats-cell" data-level={level(count)} style={isAndroid ? {gridColumn: 1 + weekday, gridRow: 2 + week} : {gridColumn: 2 + week, gridRow: 2 + weekday}}
+              onKeyDown={event => move(event, index)} onClick={() => select(date)}>{isAndroid && Number(date.slice(-2))}</button>;
           })}</div>
         </div></div>
         <footer><span>时区 · {timeZone}</span><div aria-label="活动次数从少到多" className="stats-legend">少 {[0, 1, 2, 3, 4].map(value => <i key={value} data-level={value}/>)} 多</div></footer>

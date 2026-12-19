@@ -2,6 +2,7 @@ mod http;
 mod douban;
 mod imdb;
 mod games;
+#[cfg(windows)]
 pub(crate) mod twitch;
 mod qidian;
 mod weread;
@@ -39,7 +40,7 @@ pub(crate) fn list_sources() -> Vec<Source> {
 }
 
 #[tauri::command]
-pub(crate) fn list_store_packages() -> &'static [games::Package] { &*games::PACKAGES }
+pub(crate) fn list_store_packages() -> &'static [games::Package] { &games::PACKAGES }
 
 pub(crate) fn supports(source: &str, category: &str) -> bool {
     BUILT_INS.iter().any(|item| item.id == source && item.categories.contains(&category))

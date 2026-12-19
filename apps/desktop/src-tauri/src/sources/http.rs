@@ -1,8 +1,13 @@
 use crate::settings::Proxy;
-use std::{ffi::c_void, net::SocketAddr, ptr::{null, null_mut}, time::{Duration, Instant}};
+use std::time::{Duration, Instant};
 use tauri::Url;
-use windows_sys::Win32::Networking::WinHttp::*;
 
+#[cfg(any(target_os = "android", test))]
+mod android;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(windows)]
 pub(super) const IGDB_UNAUTHORIZED: &str = "IGDB 鉴权失败（HTTP 401），请在「设置 → 数据源管理 → IGDB 齿轮」核对 Twitch 凭据";
 
 pub(super) fn authorized(source: &str, url: &Url, image: bool) -> bool {
@@ -10,7 +15,9 @@ pub(super) fn authorized(source: &str, url: &Url, image: bool) -> bool {
         && url.port_or_known_default() == Some(443)
         && match (source, image, url.host_str()) {
             ("steam", false, Some("store.steampowered.com")) => matches!(url.path(), "/api/storesearch/" | "/api/appdetails" | "/api/featured/"),
+            #[cfg(windows)]
             ("igdb", false, Some("id.twitch.tv")) => url.path() == "/oauth2/token" && url.query().is_none(),
+            #[cfg(windows)]
             ("igdb", false, Some("api.igdb.com")) => url.path() == "/v4/games" && url.query().is_none(),
             (source, true, Some(host)) if let Some(package) = super::games::package(source) => package.cover_hosts.contains(&host),
             ("imdb", false, Some("v3.sg.media-imdb.com")) => url.query().is_none() && url.fragment().is_none()
@@ -37,47 +44,12 @@ pub(super) fn authorized(source: &str, url: &Url, image: bool) -> bool {
         }
 }
 
-struct Handle(*mut c_void);
-impl Drop for Handle { fn drop(&mut self) { unsafe { WinHttpCloseHandle(self.0); } } }
-impl Handle {
-    fn new(raw: *mut c_void) -> Result<Self, String> {
-        if raw.is_null() { Err(network_error()) } else { Ok(Self(raw)) }
-    }
-}
-fn network_error() -> String {
-    match std::io::Error::last_os_error().raw_os_error().unwrap_or_default() {
-        12002 => "请求超时，请重试".into(),
-        code => format!("网络请求失败（Windows {code}），请检查网络或代理设置后重试"),
-    }
-}
-fn checked(ok: i32) -> Result<(), String> { if ok == 0 { Err(network_error()) } else { Ok(()) } }
-fn wide(value: &str) -> Vec<u16> { value.encode_utf16().chain(Some(0)).collect() }
-
-fn development_proxy() -> Result<Option<Vec<u16>>, String> {
-    #[cfg(debug_assertions)]
-    if let Some(value) = std::env::var_os("AFTERGLOW_DEV_PROXY_PORT") {
-        let port = value.to_str().and_then(|text| text.parse::<std::num::NonZeroU16>().ok()).ok_or("开发代理端口无效")?;
-        return Ok(Some(wide(&format!("127.0.0.1:{port}"))));
-    }
-    Ok(None)
-}
-
-fn route(proxy: Proxy) -> Result<(u32, Option<Vec<u16>>), String> {
-    Ok(match proxy {
-        Proxy::System => match development_proxy()? {
-            Some(address) => (WINHTTP_ACCESS_TYPE_NAMED_PROXY, Some(address)),
-            None => (WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None),
-        },
-        Proxy::Direct => (WINHTTP_ACCESS_TYPE_NO_PROXY, None),
-        Proxy::Custom { ip, port } => (WINHTTP_ACCESS_TYPE_NAMED_PROXY, Some(wide(&SocketAddr::new(ip, port.get()).to_string()))),
-    })
-}
-
 pub(super) fn fetch(source: &str, proxy: Proxy, url: Url, body: Option<&[u8]>, image: bool) -> Result<Vec<u8>, String> {
     let referer = (source == "douban" && image).then_some("https://m.douban.com/");
     request_bytes(source, proxy, url, body, image, referer, None, None)
 }
 
+#[cfg(windows)]
 pub(super) fn private_post(proxy: Proxy, url: Url, body: &[u8], headers: &str) -> Result<Vec<u8>, String> {
     request_bytes("igdb", proxy, url, Some(body), false, None, Some(headers), None)
 }
@@ -118,66 +90,56 @@ fn append_response(result: &mut Vec<u8>, chunk: &[u8], image: bool) -> Result<()
     Ok(())
 }
 
+fn redirect_target(source: &str, url: &Url, image: bool, referer: Option<&str>, location: &str) -> Result<Url, String> {
+    let target = url.join(location.trim_end_matches('\0')).map_err(|_| "重定向地址无效")?;
+    let allowed = authorized(source, &target, image);
+    if source == "douban" && !image && (referer.is_none() && target.path() != "/search/" || !allowed) {
+        return Err("豆瓣暂不可用".into());
+    }
+    if !allowed {return Err("拒绝未授权的来源站点".into());}
+    Ok(target)
+}
+
 fn request_bytes(source: &str, proxy: Proxy, mut url: Url, mut body: Option<&[u8]>, image: bool, referer: Option<&str>, private_headers: Option<&str>, stop: Option<&dyn Fn(&[u8]) -> bool>) -> Result<Vec<u8>, String> {
     let deadline = Instant::now() + Duration::from_secs(20);
-    unsafe {
-        let (mode, proxy) = route(proxy)?;
-        let address = proxy.as_ref().map_or(null(), |address| address.as_ptr());
-        let session = Handle::new(WinHttpOpen(wide("Afterglow/0.1 (Windows desktop; local collection)").as_ptr(), mode, address, null(), 0))?;
-        checked(WinHttpSetTimeouts(session.0, 5000, 5000, 5000, 8000))?;
-        for _ in 0..5 {
-            if !authorized(source, &url, image) { return Err("拒绝未授权的来源站点".into()); }
-            if Instant::now() >= deadline { return Err("请求超时，请重试".into()); }
-            let connection = Handle::new(WinHttpConnect(session.0, wide(url.host_str().unwrap()).as_ptr(), 443, 0))?;
-            let path = match url.query() { Some(query) => format!("{}?{query}", url.path()), None => url.path().into() };
-            let method = if body.is_some() { "POST" } else { "GET" };
-            let referer_wide = referer.map(wide);
-            let request = Handle::new(WinHttpOpenRequest(connection.0, wide(method).as_ptr(), wide(&path).as_ptr(), null(), referer_wide.as_ref().map_or(null(), |value| value.as_ptr()), null(), WINHTTP_FLAG_SECURE))?;
-            let flags = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
-            checked(WinHttpSetOption(request.0, WINHTTP_OPTION_DISABLE_FEATURE, (&flags as *const u32).cast(), 4))?;
-            let html = (source == "douban" && referer.is_none())
-                || (source == "weread" && url.path().starts_with("/web/reader/"))
-                || (source == "qidian" && !image);
-            let headers = wide(private_headers.unwrap_or(if body.is_some() { "Content-Type: application/json\r\nAccept: application/json" } else if image { "Accept: image/jpeg,image/png,image/webp" } else if html { "Accept: text/html" } else { "Accept: application/json" }));
-            let data = body.unwrap_or_default();
-            checked(WinHttpSendRequest(request.0, headers.as_ptr(), (headers.len()-1) as u32, data.as_ptr().cast(), data.len() as u32, data.len() as u32, 0))?;
-            checked(WinHttpReceiveResponse(request.0, null_mut()))?;
-            let mut status = 0u32;
-            checked(WinHttpQueryHeaders(request.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, null(), (&mut status as *mut u32).cast(), &mut 4, null_mut()))?;
-            if matches!(status, 301 | 302 | 303 | 307 | 308) {
-                if private_headers.is_some() {return Err("已拒绝鉴权请求重定向".into());}
-                let mut location = [0u16; 4096];
-                let mut size = std::mem::size_of_val(&location) as u32;
-                checked(WinHttpQueryHeaders(request.0, WINHTTP_QUERY_LOCATION, null(), location.as_mut_ptr().cast(), &mut size, null_mut()))?;
-                let target = String::from_utf16(&location[..(size as usize / 2)]).map_err(|_| "重定向地址无效")?;
-                url = url.join(target.trim_end_matches('\0')).map_err(|_| "重定向地址无效")?;
-                if source == "douban" && !image && (referer.is_none() && url.path() != "/search/" || !authorized(source, &url, false)) {
-                    return Err("豆瓣暂不可用".into());
-                }
-                if matches!(status, 301..=303) {body = None;}
-                continue;
-            }
-            if !(200..300).contains(&status) {
-                if matches!(status, 400 | 401 | 403) && private_headers.is_some() && url.host_str() == Some("id.twitch.tv") {
+    if !authorized(source, &url, image) {return Err("拒绝未授权的来源站点".into());}
+    #[cfg(windows)]
+    let session = windows::open(proxy)?;
+    for _ in 0..5 {
+        if Instant::now() >= deadline {return Err("请求超时，请重试".into());}
+        let html = (source == "douban" && referer.is_none())
+            || (source == "weread" && url.path().starts_with("/web/reader/"))
+            || (source == "qidian" && !image);
+        let accept = if image {"image/jpeg,image/png,image/webp"} else if html {"text/html"} else {"application/json"};
+        #[cfg(windows)]
+        let (status, mut response) = windows::send(&session, &url, body, referer, accept, private_headers)?;
+        #[cfg(target_os = "android")]
+        let (status, mut response) = android::send(proxy, &url, body, referer, accept, deadline, android::system_proxy)?;
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            if private_headers.is_some() {return Err("已拒绝鉴权请求重定向".into());}
+            url = redirect_target(source, &url, image, referer, &response.location()?)?;
+            if matches!(status, 301..=303) {body = None;}
+            continue;
+        }
+        if !(200..300).contains(&status) {
+            #[cfg(windows)]
+            if private_headers.is_some() {
+                if matches!(status, 400 | 401 | 403) && url.host_str() == Some("id.twitch.tv") {
                     return Err(format!("Twitch 鉴权失败（HTTP {status}），请在「设置 → 数据源管理 → IGDB 齿轮」核对并替换凭据"));
                 }
-                if status == 401 && private_headers.is_some() && url.host_str() == Some("api.igdb.com") {return Err(IGDB_UNAUTHORIZED.into());}
-                let mut buffer = [0u16; 64];
-                let mut size = std::mem::size_of_val(&buffer) as u32;
-                let retry_after = (status == 429 && private_headers.is_none() && WinHttpQueryHeaders(request.0, WINHTTP_QUERY_RETRY_AFTER, null(), buffer.as_mut_ptr().cast(), &mut size, null_mut()) != 0)
-                    .then(|| String::from_utf16_lossy(&buffer[..size as usize / 2]));
-                return Err(status_error(source, status, retry_after.as_deref().map(str::trim)));
+                if status == 401 && url.host_str() == Some("api.igdb.com") {return Err(IGDB_UNAUTHORIZED.into());}
             }
-            let mut result = Vec::new();
-            let mut buffer = [0u8; 16384];
-            loop {
-                if Instant::now() >= deadline { return Err("请求超时，请重试".into()); }
-                let mut count = 0;
-                checked(WinHttpReadData(request.0, buffer.as_mut_ptr().cast(), buffer.len() as u32, &mut count))?;
-                if count == 0 {return Ok(result);}
-                append_response(&mut result, &buffer[..count as usize], image)?;
-                if stop.is_some_and(|done| done(&result)) { return Ok(result); }
-            }
+            let retry_after = if status == 429 && private_headers.is_none() {response.retry_after()} else {None};
+            return Err(status_error(source, status, retry_after.as_deref().map(str::trim)));
+        }
+        let mut result = Vec::new();
+        let mut buffer = [0u8; 16384];
+        loop {
+            if Instant::now() >= deadline {return Err("请求超时，请重试".into());}
+            let count = response.read(&mut buffer)?;
+            if count == 0 {return Ok(result);}
+            append_response(&mut result, &buffer[..count], image)?;
+            if stop.is_some_and(|done| done(&result)) {return Ok(result);}
         }
     }
     Err("来源重定向次数超限".into())
@@ -207,11 +169,13 @@ mod tests {
     }
 
     #[test]
-    fn reader_page_stops_at_the_metadata_byte_limit() {
-        let mut bytes = vec![0; 2 * 1024 * 1024 - 1];
-        append_response(&mut bytes, &[0], false).unwrap();
-        assert!(append_response(&mut bytes, &[0], false).is_err());
-        assert_eq!(bytes.len(), 2 * 1024 * 1024);
+    fn metadata_and_covers_stop_at_their_byte_limits() {
+        for (image, limit) in [(false, 2 * 1024 * 1024), (true, 4 * 1024 * 1024)] {
+            let mut bytes = vec![0; limit - 1];
+            append_response(&mut bytes, &[0], image).unwrap();
+            assert!(append_response(&mut bytes, &[0], image).is_err());
+            assert_eq!(bytes.len(), limit);
+        }
     }
 
     #[test]
@@ -295,13 +259,14 @@ mod tests {
     }
 
     #[test]
-    fn explicit_modes_select_direct_or_the_exact_endpoint() {
-        assert_eq!(route(Proxy::Direct).unwrap(), (WINHTTP_ACCESS_TYPE_NO_PROXY, None));
-        let proxy = Proxy::Custom { ip: "::1".parse().unwrap(), port: 7890u16.try_into().unwrap() };
-        assert_eq!(route(proxy).unwrap(), (WINHTTP_ACCESS_TYPE_NAMED_PROXY, Some(wide("[::1]:7890"))));
-        if development_proxy().unwrap().is_none() {
-            assert_eq!(route(Proxy::System).unwrap(), (WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None));
-        }
+    fn redirects_recheck_source_resource_and_search_page() {
+        let cover = Url::parse("https://img2.doubanio.com/a.jpg").unwrap();
+        let next = redirect_target("douban", &cover, true, None, "//img3.doubanio.com/b.jpg").unwrap();
+        assert!(redirect_target("douban", &next, true, None, "//m.douban.com/search/").is_err());
+        let page = Url::parse("https://m.douban.com/search/?q=test").unwrap();
+        assert!(redirect_target("douban", &page, false, None, "/login/").is_err());
+        assert!(redirect_target("douban", &page, false, None, "?q=next").is_ok());
+        assert!(redirect_target("douban", &page, false, Some(page.as_str()), "http://m.douban.com/").is_err());
     }
 
     #[test]

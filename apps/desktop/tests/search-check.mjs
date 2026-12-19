@@ -292,6 +292,7 @@ export async function checkCollectCandidate(page, origin, category, collection, 
     const card = {category, external_id:'31', source_id:'bangumi', source_name:'Bangumi', source_ref:`bangumi:${category}:31`, title:'待加入条目', version_hint:'测试版本',
       has_cover:false, summary:'简介开头。' + '一段足以换行的作品简介。'.repeat(80) + '简介结尾。', facts:[{label:'别名',value:'资料字段样本'}]};
     let row;
+    window.collections = [];
     window.__TAURI_INTERNALS__ = {invoke:async (command, args) => {
       switch (command) {
         case 'list_sources': return [{id:'bangumi',name:'Bangumi',categories:['book','screen','game']}];
@@ -300,7 +301,10 @@ export async function checkCollectCandidate(page, origin, category, collection, 
         case 'search_page': return {cards:[{...card,summary:'',facts:[]}],next:null,skipped:0};
         case 'get_source_detail': return card;
         case 'collect_source':
-          window.collection = args;
+          window.collections.push(args);
+          if (window.collections.length === 1) {
+            return new Promise((_, reject) => {window.failCollection = () => reject('合成收藏失败');});
+          }
           row = {...card,work_id:71,source_id:'bangumi',cover_key:null,outcome:args.status === 'active' ? 'open' : args.status,
             round_id:args.status === 'wanted' ? null : 8,round_order:args.status === 'wanted' ? null : 1,pass_number:1,
             active:args.status === 'active',mode:'off',unit:null,position_scaled:'0',target_scaled:null,latest_note:null,latest_note_at_ms:null};
@@ -359,10 +363,21 @@ export async function checkCollectCandidate(page, origin, category, collection, 
   }
   assert.deepEqual(appearances[1],appearances[0],'三态加入按钮应平级');
   assert.deepEqual(appearances[2],appearances[0],'三态加入按钮应平级');
-  await dialog.getByRole('button',{name:chosen,exact:true}).click();
+  const join = dialog.getByRole('button',{name:chosen,exact:true});
+  await join.click();
+  await dialog.getByText('正在保存到本机…').waitFor();
+  for (const name of labels) assert.ok(await dialog.getByRole('button',{name,exact:true}).isDisabled());
+  await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+  await page.keyboard.press('Escape');
+  assert.ok(await dialog.isVisible(), '保存时关闭和 Esc 应保留候选详情');
+  await page.evaluate(() => window.failCollection());
+  await dialog.getByRole('alert').filter({hasText:'合成收藏失败'}).waitFor();
+  assert.ok(await dialog.getByText('资料字段样本',{exact:true}).isVisible());
+  await join.click();
   await dialog.getByRole('button',{name:'我的记录',pressed:true}).waitFor();
   await dialog.getByRole('status').filter({hasText:`已加入${collection} · ${chosen}`}).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.collection),{sourceRef:`bangumi:${category}:31`,status});
+  const expected = {sourceRef:`bangumi:${category}:31`,status};
+  assert.deepEqual(await page.evaluate(() => window.collections),[expected,expected]);
   await page.keyboard.press('Escape');
   await result.getByText('已收藏',{exact:true}).waitFor();
   assert.ok(await result.evaluate(element => element === document.activeElement));

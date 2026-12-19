@@ -1,4 +1,5 @@
 use super::*;
+use afterglow_store::json::sync::Side;
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     thread::{self, JoinHandle},

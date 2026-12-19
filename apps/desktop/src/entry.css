@@ -19,6 +19,7 @@
 .entry-heading,.entry-footer {flex-shrink:0;}
 .entry-footer {padding:.875rem 1.375rem; border-top:1px solid var(--color-border); background:var(--canvas);}
 .entry-footer input {background:white;}
+.entry-footer [role=alert] {max-height:18dvh; overflow:auto; margin-bottom:.5rem;}
 .entry-heading .entry-more {margin-left:auto; align-self:center; border:0;}
 .entry-actions,.entry-stepper {display:flex; align-items:center; gap:.4rem;}
 .entry-actions > :not(:last-child) {flex:1;}
@@ -61,4 +62,101 @@
   .entry-stepper label {display:grid; gap:.15rem;}
   .entry-unit {align-self:flex-end; padding-bottom:.45rem;}
   .entry-actions:has(.entry-stepper) > button span {display:none;}
+}
+
+html[data-platform="android"] {
+  --entry-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  --entry-width:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+
+  :is(.entry-dialog, .entry-dialog .app-dialog, .app-dialog:has(> .collect-form)) {
+    inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    width:min(26rem, var(--entry-width) - 1.5rem);
+    max-width:var(--entry-width);
+    max-height:calc(var(--entry-height) - 1.5rem);
+    padding:1rem;
+    overflow-wrap:anywhere;
+    overscroll-behavior:contain;
+  }
+  .app-dialog:has(> form .dialog-actions) {scroll-padding-block:.5rem 4.5rem;}
+  :is(.entry-dialog, .app-dialog:has(> .collect-form)) {
+    button, input:not([type=checkbox]), select {min-height:48px;}
+    button {min-width:48px; padding-inline:.75rem; white-space:normal; height:auto;}
+    input, select, textarea {font-size:1rem;}
+    input::placeholder {color:var(--color-muted-foreground);}
+    fieldset, label {min-width:0;}
+    label:has(> input[type=checkbox]) {display:flex; align-items:center; gap:.625rem; min-height:3rem;}
+    input[type=checkbox] {width:1.25rem; height:1.25rem; flex:none; accent-color:var(--color-primary);}
+    [data-size=icon] {padding:0;}
+  }
+  .entry-dialog .app-dialog > header, .app-dialog:has(> .collect-form) > header {align-items:center; margin-bottom:.75rem; gap:.5rem;}
+  .dialog-actions {position:sticky; bottom:-1rem; background:var(--color-background); padding-block:.5rem; margin-bottom:-.5rem;}
+  .dialog-actions button {flex:auto;}
+  .collect-form > fieldset, .entry-dialog .app-dialog form {gap:.75rem;}
+  .game-counts {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .entry-goal {display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr);}
+  .entry-goal .dialog-actions, .game-counts > :is(:first-child,p) {grid-column:1/-1;}
+  .entry-dialog textarea {height:clamp(6rem,30dvh,14rem); resize:none;}
+
+  .app-dialog.entry-dialog {
+    width:min(54rem,var(--entry-width));
+    height:min(42rem,var(--entry-height));
+    max-height:var(--entry-height);
+    padding:0;
+    border:0;
+  }
+  .entry-layout {height:100%; max-height:100%;}
+  .entry-dialog > .entry-message {max-height:100%; overflow:auto;}
+  .entry-dialog > .entry-close {top:.25rem; right:.375rem;}
+  .entry-heading {gap:1rem; padding-left:1rem;}
+  .entry-reading {padding:1rem;}
+  .entry-record {gap:1rem;}
+  .entry-record > section {padding-top:.75rem;}
+  .entry-position {font-size:1.25rem;}
+  .entry-info dl {grid-template-columns:fit-content(35%) minmax(0,1fr); gap:.5rem .75rem;}
+  .entry-footer {max-height:50dvh; overflow:auto; padding:10px 12px;}
+  .entry-dialog div[role=alert] {display:flex; align-items:center; gap:.5rem; margin-block:.5rem;}
+  .entry-dialog div[role=alert] > span {max-height:max(3rem,18dvh); overflow:auto;}
+  .entry-footer div[role=alert] {margin-top:0; max-height:none;}
+  .entry-actions, .entry-stepper {gap:8px;}
+  .entry-actions > button {padding-inline:.5rem;}
+  .entry-actions:has(.entry-stepper) > button span {display:none;}
+
+  @media (max-width:54rem) {
+    .app-dialog.entry-dialog {height:var(--entry-height); border-radius:0;}
+  }
+  @media (max-width:650px) {
+    .entry-identity {align-items:flex-start; max-height:min(26dvh,10rem); gap:.75rem; padding:.75rem 4.5rem .75rem 1rem;}
+    .entry-identity > div {margin-block:auto; min-width:0;}
+    .entry-identity .work-cover {width:3.25rem;}
+    .entry-identity p {margin-top:.2rem;}
+    .entry-heading {min-height:3.25rem; padding-right:.75rem;}
+    .entry-heading button[aria-pressed] {padding-inline:0;}
+    .entry-actions:has(.entry-stepper) {display:grid; grid-template-columns:minmax(0,1fr) repeat(4,48px); row-gap:.25rem;}
+    .entry-stepper, .entry-stepper label {display:contents;}
+    .entry-stepper label input {grid-row:2; width:100%;}
+    .entry-unit {grid-column:2/-1; grid-row:1; max-width:none; padding:0;}
+    .entry-stepper small {grid-column:1/-1; grid-row:3;}
+    .entry-footer [role=group] > div {flex:auto;}
+    .entry-footer [role=group] button {flex:1; padding-inline:.375rem;}
+  }
+  @media (min-width:560px) and (max-width:650px) and (max-height:480px) {
+    .entry-layout {grid-template-columns:25% minmax(0,1fr); grid-template-rows:minmax(0,1fr);}
+    .entry-identity {display:block; max-height:none; padding:1rem; border-right:1px solid var(--color-border); border-bottom:0;}
+    .entry-identity .work-cover {width:min(100%,25dvh); margin-bottom:.75rem;}
+    .entry-heading {padding-right:4.5rem;}
+  }
+  @media (max-width:559px) and (max-height:320px) {
+    .entry-layout {display:flex; flex-direction:column; overflow:auto; scroll-padding-block:3.25rem 6rem;}
+    .entry-main {display:contents;}
+    .entry-heading {order:-1; position:sticky; top:0; background:var(--color-background); padding-inline:.75rem 4.25rem; gap:.5rem; z-index:1;}
+    .entry-identity {flex:none; max-height:7rem;}
+    .entry-reading {flex:1 0 auto; overflow:visible;}
+    .entry-footer {position:sticky; bottom:0; max-height:min(10rem,var(--entry-height) - 3.25rem);}
+  }
+  @media (min-width:560px) and (max-height:240px) {
+    .entry-main {overflow:auto;}
+    .entry-heading {min-height:48px;}
+    .entry-reading {padding-block:.25rem;}
+    .entry-footer {max-height:calc(var(--entry-height) - 4rem); padding-block:6px;}
+  }
 }

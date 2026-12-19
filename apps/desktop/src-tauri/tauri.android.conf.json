@@ -1,0 +1,5 @@
+{
+  "identifier": "io.github.niancapy.afterglow",
+  "app": { "windows": [{ "title": "余韵" }] },
+  "bundle": { "android": { "minSdkVersion": 26 } }
+}

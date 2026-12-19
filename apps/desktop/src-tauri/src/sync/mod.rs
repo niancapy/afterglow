@@ -5,9 +5,10 @@ mod tests;
 mod webdav;
 
 use crate::settings::{Proxy, SettingsFile};
+use crate::backup::{LIMIT, Resolution, decode, encode};
 use afterglow_store::json::{
     Library,
-    sync::{Bundle, Conflict, Side},
+    sync::{Bundle, Conflict},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -22,7 +23,6 @@ use std::{
 use tauri::{State, Url};
 
 type Result<T> = std::result::Result<T, String>;
-const LIMIT: usize = 64 * 1024 * 1024;
 const HEAD: &str = "afterglow-v1.head";
 fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -35,23 +35,6 @@ fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
-}
-fn encode(bundle: &Bundle) -> Result<Vec<u8>> {
-    let data = serde_json::to_vec(&(1, bundle)).map_err(|_| "快照编码失败")?;
-    if data.len() > LIMIT {
-        return Err("同步快照超过 64 MiB".into());
-    }
-    Ok(data)
-}
-fn decode(bytes: &[u8]) -> Result<Bundle> {
-    if bytes.len() > LIMIT {
-        return Err("同步快照超过 64 MiB".into());
-    }
-    let (version, bundle): (u32, Bundle) = serde_json::from_slice(bytes).map_err(|_| "远端快照格式无效")?;
-    if version != 1 {
-        return Err("不支持的快照版本".into());
-    }
-    Ok(bundle)
 }
 trait Backend {
     fn probe(&self) -> Result<()>;
@@ -416,13 +399,6 @@ pub(crate) fn get_sync_status(file: State<SettingsFile>, runtime: State<Runtime>
     }
     Ok(state)
 }
-#[derive(Deserialize)]
-#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) enum Resolution {
-    Cancel,
-    All { side: Side },
-    Select { choices: BTreeMap<String, Side> },
-}
 
 fn persist(path: &Path, bytes: &[u8]) -> Result<()> {
     let save = || -> std::io::Result<()> {
@@ -504,24 +480,12 @@ fn synchronize_with_commit(
             if expected.split_once('.').map(|(_, digest)| digest) != Some(token.as_str()) {
                 return Err("收藏或远端版本已改变，请重新预览".into());
             }
-            let choices = match decision {
-                Resolution::All { side } => conflicts
-                    .iter()
-                    .map(|conflict| (conflict.key.clone(), side.clone()))
-                    .collect(),
-                Resolution::Select { choices } => choices,
-                Resolution::Cancel => {
-                    return Ok(Status {
-                        last_success_ms,
-                        ..Default::default()
-                    });
-                }
+            let Some(choices) = decision.choices(&conflicts)? else {
+                return Ok(Status {
+                    last_success_ms,
+                    ..Default::default()
+                });
             };
-            if choices.len() != conflicts.len()
-                || conflicts.iter().any(|item| !choices.contains_key(&item.key))
-            {
-                return Err("请为每个冲突选择版本".into());
-            }
             merged = Bundle::merge_with_base(merge_base, &local, &remote, &choices)
                 .map_err(|_| "冲突选择无效")?
                 .0;

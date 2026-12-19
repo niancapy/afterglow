@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { quantity } from './quantity';
@@ -13,8 +12,9 @@ export function ActionIcon({name}: {name: keyof typeof paths}) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === 'more' ? 4 : 1.8} strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
 
-export function PositionEditor({row, busy, save}: {row: Row; busy: boolean; save: (position: string) => void}) {
-  const [value, setValue] = useState(quantity(row.position_scaled));
+export function PositionEditor({row, busy, value, setValue, save}: {
+  row: Row; busy: boolean; value: string; setValue: (position: string) => void; save: (position: string) => void;
+}) {
   const saved = BigInt(row.position_scaled);
   const target = row.target_scaled ? BigInt(row.target_scaled) : null;
   const fractional = row.category === 'game' && ['小时','分钟','秒'].includes(row.unit ?? '');
@@ -29,7 +29,7 @@ export function PositionEditor({row, busy, save}: {row: Row; busy: boolean; save
     setValue(quantity(next.toString()));
   }
   return <form className="entry-stepper" onSubmit={event => {event.preventDefault(); if (!busy && !invalid && current !== saved) save(value);}}>
-    <label>累计到<Input aria-label={`累计到（${row.unit}）`} inputMode={fractional ? 'decimal' : 'numeric'} value={value} disabled={busy}
+    <label><span>累计到</span><Input aria-label={`累计到（${row.unit}）`} inputMode={fractional ? 'decimal' : 'numeric'} value={value} disabled={busy}
       aria-invalid={invalid} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)}/></label>
     <span className="entry-unit">{row.target_scaled && `/ ${quantity(row.target_scaled)} `}{row.unit}</span>
     <Button type="button" variant="ghost" size="icon" aria-label="减少进度" disabled={busy || current === saved} onClick={() => adjust(-step)}><ActionIcon name="minus"/></Button>

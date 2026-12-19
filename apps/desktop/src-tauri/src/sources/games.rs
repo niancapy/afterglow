@@ -1,4 +1,6 @@
-use super::{http, text, twitch, Card, Fact, Page, Proxy, Url, Value};
+use super::{http, text, Card, Fact, Page, Proxy, Url, Value};
+#[cfg(windows)]
+use super::twitch;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
@@ -12,9 +14,12 @@ pub(crate) struct Package {
     pub(super) cover_hosts: Vec<&'static str>,
 }
 
-pub(super) static PACKAGES: LazyLock<[Package; 2]> = LazyLock::new(|| {
-    [include_str!("../../../store-packages/steam.json"), include_str!("../../../store-packages/igdb.json")]
-        .map(|manifest| serde_json::from_str(manifest).expect("随包游戏来源清单无效"))
+pub(super) static PACKAGES: LazyLock<Vec<Package>> = LazyLock::new(|| {
+    [
+        include_str!("../../../store-packages/steam.json"),
+        #[cfg(windows)]
+        include_str!("../../../store-packages/igdb.json"),
+    ].into_iter().map(|manifest| serde_json::from_str(manifest).expect("随包游戏来源清单无效")).collect()
 });
 
 pub(super) fn package(id: &str) -> Option<&'static Package> {
@@ -50,6 +55,7 @@ fn steam_card(package: &Package, item: &Value, detail: bool) -> Option<Card> {
     Some(result)
 }
 
+#[cfg(windows)]
 fn igdb_card(package: &Package, item: &Value) -> Option<Card> {
     let image = text(&item["cover"]["image_id"]).filter(|id| id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'))
         .and_then(|id| Url::parse(&format!("https://images.igdb.com/igdb/image/upload/t_cover_big/{id}.jpg")).ok());
@@ -65,7 +71,12 @@ fn page_from(package: &Package, body: &Value, discovery: bool, offset: u32) -> R
     let mut skipped = 0;
     for item in rows {
         if steam && !discovery && item["type"] != "app" {skipped += 1; continue;}
-        let result = if steam {steam_card(package,item,false)} else {igdb_card(package,item)};
+        let result = match package.id {
+            "steam" => steam_card(package,item,false),
+            #[cfg(windows)]
+            "igdb" => igdb_card(package,item),
+            _ => return Err("不支持的游戏来源".into()),
+        };
         if let Some(card) = result {
             if !cards.iter().any(|old: &Card| old.external_id == card.external_id) {cards.push(card);}
         } else {skipped += 1;}
@@ -74,8 +85,10 @@ fn page_from(package: &Package, body: &Value, discovery: bool, offset: u32) -> R
     Ok(Page {cards,next,skipped})
 }
 
+#[cfg(windows)]
 const FIELDS: &str = "fields name,summary,platforms.name,cover.image_id;";
 
+#[cfg(windows)]
 fn igdb_search(keyword: &str, offset: u32) -> Result<String,String> {
     if keyword.chars().any(char::is_control) {return Err("关键词含有控制字符".into());}
     let selector = if keyword.is_empty() {"where total_rating_count > 0; sort total_rating_count desc;".to_string()} else {
@@ -93,33 +106,49 @@ fn steam_request(endpoint: &str, parameter: Option<(&str, &str)>, proxy: Proxy) 
 }
 
 pub(super) fn search(package: &Package, keyword: &str, offset: u32, proxy: Proxy) -> Result<Page,String> {
-    let body = if package.id == "steam" {
-        if offset != 0 {return Err("Steam 只提供一页候选".into());}
-        if keyword.is_empty() {steam_request("featured/",None,proxy)?} else {steam_request("storesearch/",Some(("term",keyword)),proxy)?}
-    } else {twitch::games(&igdb_search(keyword,offset)?,proxy)?};
+    let body = match package.id {
+        "steam" => {
+            if offset != 0 {return Err("Steam 只提供一页候选".into());}
+            if keyword.is_empty() {steam_request("featured/",None,proxy)?} else {steam_request("storesearch/",Some(("term",keyword)),proxy)?}
+        }
+        #[cfg(windows)]
+        "igdb" => twitch::games(&igdb_search(keyword,offset)?,proxy)?,
+        _ => return Err("不支持的游戏来源".into()),
+    };
     page_from(package,&body,keyword.is_empty(),offset)
 }
 
 pub(super) fn read_detail(package: &Package, original: &Card, proxy: Proxy) -> Result<Value,String> {
     let id = original.external_id.parse::<u64>().map_err(|_| "候选身份无效")?;
-    if package.id == "steam" {steam_request("appdetails",Some(("appids",&original.external_id)),proxy)} else {
-        twitch::games(&format!("{FIELDS} where id = {id}; limit 1;"),proxy)
+    match (package.id, id) {
+        ("steam", _) => steam_request("appdetails",Some(("appids",&original.external_id)),proxy),
+        #[cfg(windows)]
+        ("igdb", id) => twitch::games(&format!("{FIELDS} where id = {id}; limit 1;"),proxy),
+        _ => Err("不支持的游戏来源".into()),
     }
 }
 
 pub(super) fn detail_from(package: &Package, original: &Card, value: &Value) -> Result<Card,String> {
-    let detail = if package.id == "steam" {
-        let entry = &value[&original.external_id];
-        let data = &entry["data"];
-        (entry["success"] == true && data["type"] == "game").then(|| steam_card(package,data,true)).flatten()
-    } else {value.as_array().filter(|rows| rows.len() == 1).and_then(|rows| igdb_card(package,&rows[0]))};
+    let detail = match package.id {
+        "steam" => {
+            let entry = &value[&original.external_id];
+            let data = &entry["data"];
+            (entry["success"] == true && data["type"] == "game").then(|| steam_card(package,data,true)).flatten()
+        }
+        #[cfg(windows)]
+        "igdb" => value.as_array().filter(|rows| rows.len() == 1).and_then(|rows| igdb_card(package,&rows[0])),
+        _ => return Err("不支持的游戏来源".into()),
+    };
     detail.filter(|card| card.source_ref == original.source_ref).ok_or_else(|| format!("{}详情身份或游戏类别与候选不符",package.name))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::{Cache, list_sources, supports, validate_image};
+    use super::super::{Cache, list_sources, supports};
+    #[cfg(windows)]
+    use super::super::validate_image;
+    #[cfg(windows)]
     use afterglow_store::{json::Library, source::collect_source, ManualState};
     use serde_json::json;
 
@@ -141,6 +170,7 @@ mod tests {
         verify_live_game("steam", "Portal 2", |card| card.external_id == "620");
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "需要已配置的 IGDB 凭据和可达的 Twitch、IGDB 与封面 CDN"]
     fn live_igdb_game() {
@@ -150,15 +180,14 @@ mod tests {
     #[test]
     fn game_packages_route_discovery_search_and_images_by_source() {
         let steam = package("steam").unwrap();
-        let igdb = package("igdb").unwrap();
         let sources = list_sources();
-        assert_eq!(sources.iter().filter(|source| source.discover).count(),2);
+        assert_eq!(sources.iter().filter(|source| source.discover).count(),if cfg!(windows) {2} else {1});
         assert!(sources.iter().all(|source| !source.description.trim().is_empty() && !source.categories.is_empty()));
         for source in &sources {
             assert_eq!(source.version, package(source.id).map(|manifest| manifest.version));
             assert_eq!(source.auth, if source.id == "igdb" {"twitch"} else {"none"});
         }
-        for package in [steam,igdb] {
+        for package in PACKAGES.iter() {
             assert!(supports(package.id,"game"));
             assert!(!supports(package.id,"screen"));
         }
@@ -166,18 +195,44 @@ mod tests {
         let page = page_from(steam,&json!({"items":[row,row,{"type":"bundle","id":42,"name":"包"}]}),false,0).unwrap();
         assert_eq!((page.cards.len(),page.skipped,page.next),(1,1,None));
         assert_eq!(page_from(steam,&json!({"featured_win":[row]}),true,0).unwrap().cards[0].source_ref,"steam:game:42");
+        for (raw,allowed) in [
+            ("https://images.igdb.com/cover",false),
+            ("https://shared.fastly.steamstatic.com/cover",true),
+            ("https://shared.fastly.steamstatic.com.invalid/cover",false),
+        ] {assert_eq!(http::authorized("steam",&Url::parse(raw).unwrap(),true),allowed);}
+    }
+
+    #[cfg(target_os = "android")]
+    #[test]
+    fn android_excludes_igdb_from_lists_commands_and_resource_permissions() {
+        assert!(list_sources().iter().all(|source| source.id != "igdb" && source.auth == "none"));
+        assert_eq!(super::super::list_store_packages().iter().map(|p| p.id).collect::<Vec<_>>(), ["steam"]);
+        assert!(!supports("igdb","game"));
+        assert!(super::super::search("igdb","game","样本",0,Proxy::Direct).is_err());
+        for (raw,image) in [
+            ("https://images.igdb.com/cover",true),
+            ("https://id.twitch.tv/oauth2/token",false),
+            ("https://api.igdb.com/v4/games",false),
+        ] {assert!(!http::authorized("igdb",&Url::parse(raw).unwrap(),image));}
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn igdb_routes_queries_and_credentials_to_authorized_hosts() {
+        let igdb = package("igdb").unwrap();
+        let row = json!({"id":42,"name":"样本"});
         assert!(igdb_search("",0).unwrap().contains("sort total_rating_count desc;"));
         assert!(igdb_search("x\";\\",20).unwrap().contains(r#"search "x\";\\"; limit 20; offset 20;"#));
         assert!(igdb_search("\n",0).is_err());
         assert_eq!(page_from(igdb,&json!(vec![row;20]),false,20).unwrap().next,Some(40));
         for (source,raw,image,expected) in [
-            ("igdb","https://images.igdb.com/cover",true,true), ("steam","https://images.igdb.com/cover",true,false),
+            ("igdb","https://images.igdb.com/cover",true,true),
             ("igdb","https://id.twitch.tv/oauth2/token",true,false), ("igdb","https://id.twitch.tv/oauth2/token?key=sample",false,false),
             ("igdb","https://api.igdb.com/v4/games",false,true), ("igdb","https://api.igdb.com/v4/other",false,false),
-            ("steam","https://shared.fastly.steamstatic.com/cover",true,true), ("steam","https://shared.fastly.steamstatic.com.invalid/cover",true,false),
         ] {assert_eq!(http::authorized(source,&Url::parse(raw).unwrap(),image),expected);}
     }
 
+    #[cfg(windows)]
     #[test]
     fn same_game_ids_keep_separate_snapshots_and_verified_local_covers() {
         let dir = tempfile::tempdir().unwrap();

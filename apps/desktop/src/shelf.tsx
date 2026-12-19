@@ -6,6 +6,7 @@ import { Cover } from './cover';
 import { passLabel, type CompletedPass, type Row } from './work-dialog';
 import { quantity } from './quantity';
 import type { Layout } from './settings';
+import { isAndroid } from './platform';
 import './shelf.css';
 
 type OpenWork = (workId: number, pass?: CompletedPass) => void;
@@ -93,7 +94,7 @@ export const Shelf = memo(function Shelf({rows, category, layout, openWork, empt
         </Button>)}
       </div>
       <div className="shelf-find">
-        <Input ref={input} aria-label="筛选本机收藏" aria-keyshortcuts="Control+f Meta+f" placeholder="标题、版本或最近感想"
+        <Input ref={input} aria-label="筛选本机收藏" aria-keyshortcuts="Control+f Meta+f" enterKeyHint="search" placeholder="标题、版本或最近感想"
           value={keyword} onChange={event => updateView({filter,keyword:event.target.value})} onKeyDown={event => {
             if (event.nativeEvent.isComposing) return;
             if (event.key === 'Escape') clearKeyword();
@@ -102,7 +103,7 @@ export const Shelf = memo(function Shelf({rows, category, layout, openWork, empt
               event.currentTarget.closest('main')?.querySelector<HTMLButtonElement>('.shelf-card')?.click();
             }
           }}/>
-        {keyword ? <Button variant="ghost" size="sm" onClick={clearKeyword}>清空</Button> : <kbd aria-hidden="true">Ctrl F</kbd>}
+        {keyword ? <Button variant="ghost" size="sm" onClick={clearKeyword}>清空</Button> : !isAndroid && <kbd aria-hidden="true">Ctrl F</kbd>}
       </div>
     </div>
     {query && <p className="match-count" role="status">匹配 {visibleIds.size} 部作品</p>}

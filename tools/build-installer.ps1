@@ -1,4 +1,4 @@
-param([switch]$Offline)
+param([switch]$Offline, [switch]$Android)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '../apps/desktop')
 
@@ -10,6 +10,21 @@ $flags = @(
     "--remap-path-prefix=$(rustc --print sysroot)=rust"
 )
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if ($Android) {
+    # Cargo's encoded flags take precedence over Tauri's Android linker defaults.
+    $native = @('-Clink-arg=-landroid', '-Clink-arg=-llog', '-Clink-arg=-lOpenSLES')
+    $env:CARGO_ENCODED_RUSTFLAGS = ($native + $flags) -join [char]31
+    $env:CARGO_PROFILE_RELEASE_STRIP = 'symbols'
+    $env:CC_SHELL_ESCAPED_FLAGS = '1'
+    $env:CFLAGS_aarch64_linux_android = "`"-ffile-prefix-map=$env:USERPROFILE=~`" `"-ffile-prefix-map=$root=.`""
+    $env:CFLAGS_x86_64_linux_android = $env:CFLAGS_aarch64_linux_android
+    $androidOptions = $args
+    if ($androidOptions -notcontains '--target' -and $androidOptions -notcontains '-t') {
+        $androidOptions += @('--target', 'aarch64', 'x86_64')
+    }
+    & node ./node_modules/@tauri-apps/cli/tauri.js android build --apk @androidOptions
+    exit $LASTEXITCODE
+}
 $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]31
 # libgit2 also records C header paths via __FILE__.
 $cargoDir = $env:CARGO_HOME ?? (Join-Path $env:USERPROFILE '.cargo')

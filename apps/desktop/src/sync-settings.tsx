@@ -5,6 +5,7 @@ import {Button} from './components/ui/button';
 import {Input} from './components/ui/input';
 import {Dialog} from './dialog';
 import {fieldStyle} from './collect';
+import {isAndroid} from './platform';
 
 const fieldLabel = 'grid gap-1.5 text-sm font-medium';
 const hint = 'text-sm text-muted-foreground';
@@ -35,7 +36,7 @@ export function useSync(refresh: () => Promise<void>) {
       setSettings(saved); setStatus(state);
     } catch {setLoadError(true);}
   }
-  useEffect(() => {void load();}, []);
+  useEffect(() => {if (!isAndroid) void load();}, []);
   async function synchronize(resolution?: SyncResolution) {
     if (busy || (resolution && !status?.preview)) return;
     setBusy(true);
@@ -95,20 +96,32 @@ function invalidField(target: SyncTarget): [string,string] | undefined {
   }
 }
 
-function Preview({status, busy, resolve, timeZone}: {status:SyncStatus; busy:boolean; resolve:(choice:SyncResolution)=>void; timeZone:string}) {
+export function MergePreview({status, busy, resolve, timeZone, backup = false}: {
+  status: Pick<SyncStatus, 'message' | 'conflicts'>;
+  busy: boolean;
+  resolve: (choice: SyncResolution) => void;
+  timeZone: string;
+  backup?: boolean;
+}) {
   const [choices, setChoices] = useState<Record<string,SyncSide>>({});
+  const incoming = backup ? '备份' : '远端';
+  function chooseAll(side: SyncSide) {
+    if (backup) setChoices(Object.fromEntries(status.conflicts.map(({key}) => [key, side])));
+    else resolve({action:'all',side});
+  }
   function version(work: SyncWork | null) {
     return work ? <><span>{work.title}</span><span className={hint}>{work.roundCount} 轮 · {work.eventCount} 条记录 · {date(work.latestEventMs,timeZone)}</span>{work.lastNote && <span className="whitespace-pre-wrap">{work.lastNote}</span>}</> : <span className={hint}>此侧缺项</span>;
   }
   const cancel = () => {if (!busy) resolve({action:'cancel'});};
-  return <Dialog title="确认同步" close={cancel}><fieldset disabled={busy} className="grid gap-4">
+  return <Dialog title={backup ? '确认导入' : '确认同步'} close={cancel}><fieldset disabled={busy} aria-busy={busy} className="grid gap-4">
     <p>{status.message}</p>
-    {status.conflicts.map(({key,local,remote}) => <fieldset key={key} className="grid gap-2"><legend>{local?.title || remote?.title}</legend>
-      {(['local','remote'] as const).map(side => <label key={side} className="flex items-start gap-2 rounded-md border p-2.5 text-sm"><input className="mt-1" type="radio" name={`version-${key}`} checked={choices[key] === side} onChange={() => setChoices({...choices,[key]:side})}/><span className="grid min-w-0 gap-1 break-words"><strong>{side === 'local' ? '保留本地' : '采用远端'}</strong>{version(side === 'local' ? local : remote)}</span></label>)}
+    {status.conflicts.map(({key,local,remote}) => <fieldset key={key} className="grid min-w-0 gap-2 wrap-anywhere"><legend>{local?.title || remote?.title}</legend>
+      {(['local','remote'] as const).map(side => <label key={side} className="flex items-start gap-2 rounded-md border p-2.5 text-sm"><input className="mt-1" type="radio" name={`version-${key}`} checked={choices[key] === side} onChange={() => setChoices({...choices,[key]:side})}/><span className="grid min-w-0 gap-1"><strong>{side === 'local' ? '保留本地' : `采用${incoming}`}</strong>{version(side === 'local' ? local : remote)}</span></label>)}
     </fieldset>)}
-    <p className={hint}>确认后会校验快照，再按所选版本更新收藏。取消会保持本地和远端原样。</p>
+    <p className={hint}>{backup ? '仅在本机的作品会保留。确认合并后，选用备份的作品会被替换，包括它的全部记录。' : '确认后会校验快照，再按所选版本更新收藏。取消会保持本地和远端原样。'}</p>
+    {busy && backup && <p role="status">正在处理备份…</p>}
     <div className="flex flex-wrap gap-2"><Button disabled={Object.keys(choices).length !== status.conflicts.length} onClick={() => resolve({action:'select',choices})}>确认合并</Button>
-      {status.conflicts.length > 0 && <><Button variant="outline" onClick={() => resolve({action:'all',side:'local'})}>全部保留本地</Button><Button variant="outline" onClick={() => resolve({action:'all',side:'remote'})}>全部采用远端</Button></>}
+      {status.conflicts.length > (backup ? 1 : 0) && <><Button variant="outline" onClick={() => chooseAll('local')}>全部保留本地</Button><Button variant="outline" onClick={() => chooseAll('remote')}>全部采用{incoming}</Button></>}
       <Button variant="ghost" onClick={cancel}>取消</Button></div>
   </fieldset></Dialog>;
 }
@@ -187,6 +200,6 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
     <div className="flex flex-wrap gap-2"><Button variant="outline" value="test">{testing ? '正在测试连接…':'测试连接'}</Button><Button disabled={!dirty} value="save">{model.saving ? '正在保存…' : '保存配置'}</Button></div></fieldset></form>
     {notice && <p role="status">{notice}</p>}{error && <p role="alert" id="sync-error">{error}</p>}
     {model.saveError && <p role="alert">{model.saveError}</p>}
-    {state.phase === 'preview' && state.preview && <Preview key={state.preview} status={state} busy={model.busy} resolve={model.synchronize} timeZone={timeZone}/>}
+    {state.phase === 'preview' && state.preview && <MergePreview key={state.preview} status={state} busy={model.busy} resolve={model.synchronize} timeZone={timeZone}/>}
   </div>;
 }

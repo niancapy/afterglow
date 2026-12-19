@@ -1,6 +1,6 @@
 {
   "name": "afterglow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,6 +8,7 @@
     "start": "pwsh -NoProfile -File ../../tools/m0-bangumi.ps1 -Desktop",
     "test:ui": "npm run build && node --test tests/desktop.test.mjs",
     "desktop": "tauri build --debug --no-bundle",
+    "android": "pwsh -NoProfile -File ../../tools/build-installer.ps1 -Android",
     "installer": "pwsh -NoProfile -File ../../tools/build-installer.ps1",
     "installer:offline": "pwsh -NoProfile -File ../../tools/build-installer.ps1 -Offline"
   },

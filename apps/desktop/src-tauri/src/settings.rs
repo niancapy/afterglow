@@ -107,8 +107,10 @@ impl SettingsFile {
     pub(crate) fn sync_fixture(root: &Path) -> Self {
         Self { path: root.join("library/settings.json"), legacy: root.join("appdata/settings.json") }
     }
+    #[cfg(windows)]
     pub(crate) fn sync_dir(&self) -> PathBuf { self.legacy.with_file_name("sync-v1") }
 
+    #[cfg(windows)]
     pub(crate) fn sync_settings(&self) -> io::Result<(crate::sync::Saved, Proxy)> {
         self.initialize()?;
         let fields = overrides(&self.path)?;
@@ -116,6 +118,7 @@ impl SettingsFile {
         Ok((serde_json::from_value(value)?, effective(&fields)?.proxy))
     }
 
+    #[cfg(windows)]
     pub(crate) fn persist_sync(&self, saved: &crate::sync::Saved) -> io::Result<()> {
         let _lock = self.lock()?;
         self.initialize_locked()?;
@@ -128,6 +131,15 @@ impl SettingsFile {
         Library::new(self.path.parent().unwrap().to_owned(), self.legacy.with_file_name("library.sqlite3"))
     }
 
+    #[cfg(target_os = "android")]
+    pub(crate) fn for_android(data: PathBuf) -> Self {
+        Self {
+            path: data.join("Afterglow/settings.json"),
+            legacy: data.join("settings.json"),
+        }
+    }
+
+    #[cfg(windows)]
     pub(crate) fn for_app(config: &tauri::Config) -> io::Result<Self> {
         let documents = dirs::document_dir().ok_or_else(|| io::Error::other("无法定位 Windows 文档目录"))?;
         let roaming = dirs::data_dir().ok_or_else(|| io::Error::other("无法定位应用数据目录"))?;

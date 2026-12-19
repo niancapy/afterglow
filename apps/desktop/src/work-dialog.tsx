@@ -3,12 +3,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { categoryTerms } from './collect';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
-import { Dialog } from './dialog';
+import { Dialog, DiscardDialog, revealDialogError } from './dialog';
 import { EntryInfo, EntryLayout, type EntryData } from './entry-layout';
 import { quantity } from './quantity';
 import { RoundHistory } from './round-history';
 import { ActionIcon, PositionEditor } from './entry-actions';
 import { GameRecord, type GameData } from './game-record';
+import { isAndroid } from './platform';
 
 export type CompletedPass = {round_id: number; pass_number: number; day: string | null; unit: string | null};
 export function passLabel(value: number) { return `${'〇一二三四五六七八九十'[value] ?? value}刷`; }
@@ -18,22 +19,29 @@ export type Row = EntryData & { work_id: number; identity: string | null; outcom
 const outcomes = ['wanted', 'open', 'completed'];
 export type WorkDetail = Row & {revision: string; game?:GameData|null};
 
+function useEventId() {
+  const id = useRef('');
+  if (!id.current) id.current = crypto.randomUUID();
+  return id;
+}
+
 function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkDetail; saved: () => Promise<void>; reload: (verify?: (next:WorkDetail) => void) => Promise<void>; deleted: () => Promise<void>; timeZone: string; joined: boolean; pass?: CompletedPass}) {
   const [view, setView] = useState('我的记录');
   const [editor, setEditor] = useState<'note' | 'progress' | 'more' | 'delete' | null>(null);
   const [revision, setRevision] = useState(0);
   const [text, setText] = useState('');
+  const [positionDraft, setPositionDraft] = useState<{roundId: number | null; value: string}>();
   const [discard, setDiscard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const eventId = useRef(crypto.randomUUID());
-  const restartId = useRef(crypto.randomUUID());
-  const startId = useRef(crypto.randomUUID());
-  const progressId = useRef(crypto.randomUUID());
+  const eventId = useEventId();
+  const restartId = useEventId();
+  const startId = useEventId();
+  const progressId = useEventId();
   const [selected, setSelected] = useState(pass);
   const historic = selected && selected.round_id !== row.round_id ? selected : undefined;
   const [confirm, setConfirm] = useState<'finish' | 'restart' | null>(null);
-  const actionId = useRef(crypto.randomUUID());
+  const actionId = useEventId();
   function shelfAction(action: string | Record<string, unknown>) {
     return write('shelf_action', {workId:row.work_id, previous:row.round_id, eventId:actionId.current, action});
   }
@@ -53,6 +61,7 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkD
       if (command === 'record_progress') progressId.current = crypto.randomUUID();
       setEditor(null);
       await saved();
+      if (command === 'record_progress') setPositionDraft(undefined);
       setRevision(value => value + 1);
     } catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
@@ -63,7 +72,9 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkD
   }
   const {states, collection, activity: verb, defaultUnit} = categoryTerms[row.category];
   const label = states[outcomes.indexOf(row.outcome)] ?? '已中止';
-  const tracking = row.active && !!row.unit && row.mode !== 'off';
+  const savedPosition = row.active && row.unit && row.mode !== 'off' ? quantity(row.position_scaled) : null;
+  const tracking = savedPosition !== null;
+  const position = positionDraft && positionDraft.roundId === row.round_id ? positionDraft.value : undefined;
   const gameRecord = row.game && <GameRecord row={row} roundId={historic?.round_id ?? row.round_id} saved={saved} reload={reload}/>;
   const progressTitle = row.game ? '自定义进度' : '进度设置';
   const finishLabel = row.game ? '结束本轮' : `结束${verb}`;
@@ -75,7 +86,7 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkD
     if (editor === 'note') setText('');
     setEditor(null); setConfirm(null); setError('');
   };
-  const failure = error && <div role="alert" className="text-sm text-destructive">{error} <Button type="button" variant="outline" disabled={busy} onClick={async () => {
+  const failure = error && <div role="alert" ref={revealDialogError} className="text-sm text-destructive"><span>{error}</span> <Button type="button" variant="outline" disabled={busy} onClick={async () => {
     setBusy(true);
     setConfirm(null);
     try {
@@ -90,15 +101,20 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkD
       setError('');
     } catch (reason) {setError(String(reason));} finally {setBusy(false);}
   }}>重新载入</Button></div>;
-  const controls = <div className={row.game && row.active && !tracking ? 'entry-actions game-round-actions' : 'entry-actions'}>
-      {tracking ? <PositionEditor key={`${row.round_id}-${revision}`} row={row} busy={busy} save={position => void write('record_progress', {roundId:row.round_id,eventId:progressId.current,position})}/>
+  const showControls = view === '我的记录' && !historic;
+  const controls = <>{!editor && !confirm && failure}
+    <div className={row.game && row.active && !tracking ? 'entry-actions game-round-actions' : 'entry-actions'}>
+      {tracking ? <PositionEditor row={row} busy={busy} value={position ?? savedPosition}
+        setValue={value => setPositionDraft(value === savedPosition ? undefined : {roundId:row.round_id, value})}
+        save={position => void write('record_progress', {roundId:row.round_id,eventId:progressId.current,position})}/>
         : row.active ? <>{!row.game && <Button disabled={busy} onClick={() => openEditor('progress')}>进度模式</Button>}<Button variant="outline" disabled={busy} onClick={finish}>{finishLabel}</Button></>
         : row.outcome === 'open' ? <><Button disabled={busy} onClick={() => void shelfAction('resume')}>继续本轮</Button><Button variant="outline" disabled={busy} onClick={() => setConfirm('restart')}>重新开始</Button></>
         : <Button disabled={busy} onClick={() => row.archived ? void shelfAction('start_archived') : void write('start_round', {workId: row.work_id, previous: row.round_id, eventId: startId.current})}>
           {row.outcome === 'completed' ? '再刷一次' : `开始${verb}`}</Button>}
       <Button variant="outline" aria-label="写感想" title="写感想" disabled={busy} onClick={() => openEditor('note')}><ActionIcon name="note"/><span>写感想</span></Button>
-    </div>;
-  return <><EntryLayout entry={row} asset={row.cover_key ? {workId:row.work_id} : null} footer={view === '我的记录' && !historic ? controls : undefined} heading={<>{['我的记录','作品资料'].map(name =>
+    </div></>;
+  return <><EntryLayout entry={row} busy={busy} draft={tracking && position !== undefined && position !== savedPosition ? '累计进度' : undefined}
+    asset={row.cover_key ? {workId:row.work_id} : null} footer={showControls && controls} heading={<>{['我的记录','作品资料'].map(name =>
     <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}
     <Button className="entry-more" variant="ghost" size="icon" title="记录设置" aria-label="记录设置" aria-haspopup="dialog" disabled={busy} onClick={() => openEditor('more')}><ActionIcon name="more"/></Button></>}>
     {view === '作品资料' ? <EntryInfo entry={row}/> : historic ? <div className="grid gap-4">
@@ -116,7 +132,7 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkD
       <p className={`mt-2 whitespace-pre-wrap leading-relaxed${row.latest_note ? '' : ' entry-muted'}`}>{row.latest_note || '还没有写过感想。'}</p></section>
     {row.round_id != null && <RoundHistory key={`${row.round_id}-${row.revision}`} category={row.category} workId={row.work_id} roundId={row.round_id} unit={row.unit} timeZone={timeZone}/>}
     </div>}
-    {!editor && !confirm && failure}
+    {!showControls && !editor && !confirm && failure}
     </EntryLayout>
     {(editor || confirm) && <Dialog title={confirm ? (confirm === 'restart' ? '重新开始' : finishLabel) : ({note:'写感想',progress:progressTitle,more:'记录设置',delete:'删除收藏'} as const)[editor!]} close={closePanel}>
     {editor === 'more' && <div className="entry-menu">
@@ -129,23 +145,28 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkD
     {confirm && <div className="grid gap-2"><p>{confirm === 'restart' ? '重新开始会中止当前轮，从零开始，保留原记录和刷数。' : `将剩余 ${quantity((BigInt(row.target_scaled!) - BigInt(row.position_scaled)).toString())} ${row.unit} 补足并完成本轮。`}</p>
       <div className="flex gap-2"><Button disabled={busy} onClick={() => void shelfAction({[confirm]:{position:row.position_scaled,target:row.target_scaled}})}>确认{confirm === 'restart' ? '重新开始' : '完成'}</Button>
       <Button variant="outline" disabled={busy} onClick={() => setConfirm(null)}>取消</Button></div></div>}
-    {editor === 'note' && <form onSubmit={note} className="grid justify-items-end gap-3"><textarea autoFocus aria-label={`给《${row.title}》写感想`} className="w-full rounded-md border p-3" rows={5} required
+    {editor === 'note' && <form onSubmit={note} className="grid gap-3"><textarea data-autofocus aria-label={`给《${row.title}》写感想`} className="w-full rounded-md border p-3" rows={5} required
       value={text} disabled={busy} onChange={event => setText(event.target.value)} onKeyDown={event => {
         if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
           event.preventDefault();
           if (text.trim() && !busy && !event.repeat) event.currentTarget.form?.requestSubmit();
         }
-      }}/><Button variant="outline" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={busy || !text.trim()}>保存感想</Button></form>}
-    {discard && <Dialog title="放弃未保存的感想？" close={() => setDiscard(false)}>
-      <div className="flex gap-2"><Button autoFocus onClick={() => setDiscard(false)}>继续编辑</Button><Button variant="destructive" onClick={() => {
-        setDiscard(false); setText(''); setError(''); setEditor(null);
-      }}>放弃感想</Button></div></Dialog>}
-    {editor === 'progress' && <>{row.game && <p className="entry-muted mb-3">单独记录本轮进度。设定总量后，达到目标会结束本轮。</p>}{row.active && row.position_scaled === '0' && <form key={row.round_id} className="flex flex-wrap items-end gap-2" onSubmit={event => {
+      }}/><div className="dialog-actions flex justify-end gap-2">
+        {isAndroid && <Button type="button" variant="outline" disabled={busy} onClick={closePanel}>取消</Button>}
+        <Button variant={isAndroid ? 'default' : 'outline'} aria-keyshortcuts="Control+Enter Meta+Enter" disabled={busy || !text.trim()}>保存感想</Button>
+      </div></form>}
+    {discard && <DiscardDialog draft="感想" keep={() => setDiscard(false)} discard={() => {
+      setDiscard(false); setText(''); setError(''); setEditor(null);
+    }}/>}
+    {editor === 'progress' && <>{row.game && <p className="entry-muted mb-3">单独记录本轮进度。设定总量后，达到目标会结束本轮。</p>}{row.active && row.position_scaled === '0' && <form key={row.round_id} aria-busy={busy} className="entry-goal flex flex-wrap items-end gap-2" onSubmit={event => {
       event.preventDefault(); const fields = new FormData(event.currentTarget);
       void write('set_initial_goal', { roundId: row.round_id, unit: fields.get('unit'), target: fields.get('target') || null });
-    }}><label className="text-sm">进度单位<Input required name="unit" defaultValue={row.unit ?? defaultUnit} /></label>
-      <label className="text-sm">总量<Input name="target" inputMode="decimal" placeholder="留空则持续记录" defaultValue={row.target_scaled ? quantity(row.target_scaled) : ''} /></label>
-      <Button disabled={busy} variant="outline">保存进度设置</Button></form>}
+    }}><label className="text-sm">进度单位<Input data-draft="进度设置" required name="unit" defaultValue={row.unit ?? defaultUnit} /></label>
+      <label className="text-sm">总量<Input data-draft="进度设置" name="target" inputMode="decimal" placeholder="留空则持续记录" defaultValue={row.target_scaled ? quantity(row.target_scaled) : ''} /></label>
+      <div className="dialog-actions flex justify-end gap-2">
+        {isAndroid && <Button type="button" variant="outline" disabled={busy} onClick={closePanel}>取消</Button>}
+        <Button disabled={busy} variant={isAndroid ? 'default' : 'outline'}>保存进度设置</Button>
+      </div></form>}
     {row.active && row.position_scaled !== '0' && <div className="flex gap-2">{(row.mode === 'off' ? [['继续本轮', 'continue'], ['重新开始', 'restart']] : [['关闭进度', 'disable']]).map(([title, action]) =>
       <Button key={action} variant="outline" disabled={busy} onClick={() => void write('change_progress', { roundId: row.round_id,
         choice: action === 'restart' ? { restart: restartId.current } : action })}>{title}</Button>)}</div>}</>}

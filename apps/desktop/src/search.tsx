@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { categories, categoryTerms, type Category } from './collect';
 import { Cover } from './cover';
@@ -8,6 +8,7 @@ import type { Preferences } from './settings';
 import { useSources, type Source } from './source-settings';
 import type { CandidatePanel, Row } from './work-dialog';
 import { EntryLayout, EntryInfo, type EntryData } from './entry-layout';
+import { isAndroid } from './platform';
 
 type Card = EntryData & {source_id: string; source_name: string; external_id: string; source_ref: string; has_cover: boolean};
 type Page = {cards: Card[]; next: number | null; skipped: number};
@@ -35,7 +36,7 @@ function Candidate({initial, collected}: {initial: Card; collected: Props['colle
     catch (reason) { setSaveError(String(reason)); setBusy(false); }
   }
   const {collection, states} = categoryTerms[card.category];
-  return <EntryLayout entry={card} asset={card.has_cover ? {sourceRef:card.source_ref} : null} heading={<h3>作品资料</h3>}
+  return <EntryLayout entry={card} busy={busy} asset={card.has_cover ? {sourceRef:card.source_ref} : null} heading={<h3>作品资料</h3>}
     footer={<><div className="flex flex-wrap items-center justify-between gap-2" role="group" aria-labelledby="collect-destination"><h3 id="collect-destination">加入{collection}</h3><div className="flex flex-wrap gap-2">{['wanted','active','completed'].map((status,index) => <Button key={status} disabled={busy || pending || error.includes('身份') || (card.source_id === 'steam' && !!error)} variant="outline" onClick={() => void save(status)}>{states[index]}</Button>)}</div></div>
     {saveError && <p role="alert">{saveError}</p>}{busy && <p role="status">正在保存到本机…</p>}</>}>
     {pending && <p role="status">正在读取详情…</p>}
@@ -44,7 +45,7 @@ function Candidate({initial, collected}: {initial: Card; collected: Props['colle
   </EntryLayout>;
 }
 
-export function Search({category: initial, initialKeyword, preferences, manual, ...actions}: Props & {initialKeyword: string}) {
+export function Search({category: initial, initialKeyword, preferences, manual, back, ...actions}: Props & {initialKeyword: string; back: RefObject<HTMLButtonElement | null>}) {
   const [category, setCategory] = useState(initial);
   const [keyword, setKeyword] = useState(initialKeyword);
   const [submitted, setSubmitted] = useState('');
@@ -52,7 +53,6 @@ export function Search({category: initial, initialKeyword, preferences, manual, 
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [singleSourceQuery, setSingleSourceQuery] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState(0);
   const {sources,notice} = useSources();
   const available = sources?.filter(source => source.categories.includes(category) && preferences.sourceEnabled?.[source.id] !== false);
@@ -74,10 +74,14 @@ export function Search({category: initial, initialKeyword, preferences, manual, 
   return <section className="source-search">{focused && <Button ref={back} className="mb-3" variant="outline" size="sm" onClick={leaveSource}>返回全部来源</Button>}
     <form role="search" className="work-search" onSubmit={event => {
       event.preventDefault();
-      if (canSearch) {setSubmitted(keyword.trim()); setSingleSourceQuery(!!focused); setBatch(count => count + 1);}
+      if (!canSearch) return;
+      if (isAndroid) searchInput.current?.blur();
+      setSubmitted(keyword.trim());
+      setSingleSourceQuery(!!focused);
+      setBatch(count => count + 1);
     }}>
     <select aria-label="搜索类别" value={category} onChange={event => {setBatch(0); setSourceId(null); setCategory(event.target.value as Category);}}>{Object.entries(categories).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
-    <div className="flex min-w-0 items-center"><Input ref={searchInput} aria-label="作品关键词" placeholder="输入作品名称" autoFocus maxLength={200} required value={keyword} onChange={event => setKeyword(event.target.value)}/>
+    <div className="flex min-w-0 items-center"><Input ref={searchInput} aria-label="作品关键词" placeholder="输入作品名称" enterKeyHint="search" autoFocus={!isAndroid} maxLength={200} required value={keyword} onChange={event => setKeyword(event.target.value)}/>
     {keyword && <Button type="button" size="sm" variant="ghost" aria-label="清空关键词" onClick={() => {setKeyword(''); searchInput.current?.focus();}}>清空</Button>}</div>
     <Button disabled={!canSearch}>{focused ? `搜索 ${focused.name}` : '搜索作品'}</Button></form>
     <div className="search-tools">
@@ -170,7 +174,7 @@ function SourceResults({category,source,keyword,rows,libraryReady,openCandidate,
         const localCover = row?.cover_key ? {workId:row.work_id} : null;
         const asset = !row && libraryReady && card.has_cover ? {sourceRef:card.source_ref} : localCover;
         const result = <button type="button" className="shelf-card" key={card.source_ref} disabled={!libraryReady} onClick={() => select(card,row?.work_id)}>
-          <Cover category={category} title={card.title} asset={asset}/><span className="shelf-caption"><strong>{card.title}</strong>
+          <Cover lazy={isAndroid} category={category} title={card.title} asset={asset}/><span className="shelf-caption"><strong>{card.title}</strong>
           {card.version_hint && <span>{card.version_hint}</span>}{row && <span className="pass-label">已收藏</span>}</span></button>;
         return (source.id === 'weread' || source.id === 'qidian') && row ? <SavedRefreshableResult key={card.source_ref} card={card} workId={row.work_id} reloadLibrary={reloadLibrary} disabled={!libraryReady}>{result}</SavedRefreshableResult> : result;
       })}</div>

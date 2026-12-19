@@ -11,13 +11,14 @@ export type EntryData = {
 
 const sourceNames = new Map([['bangumi','Bangumi'],['douban','豆瓣']]);
 
-export function EntryLayout({entry, asset, heading, children, footer}: {
+export function EntryLayout({entry, asset, heading, children, footer, busy, draft}: {
   entry: EntryData; asset: CoverRef | null; heading: ReactNode; children: ReactNode; footer?: ReactNode;
+  busy?: boolean; draft?: string;
 }) {
   const fact = (label: string) => entry.facts?.find(field => field.label === label)?.value;
   const creator = fact('作者') ?? fact('导演') ?? fact('开发者');
   const edition = [fact('出版社') ?? fact('平台') ?? fact('季数'), fact('出版日期') ?? fact('播出日期') ?? fact('发售日期')].filter(Boolean).join(' · ');
-  return <div className="entry-layout">
+  return <div className="entry-layout" aria-busy={busy} data-draft={draft}>
     <aside className="entry-identity" data-tone={entry.work_id && entry.work_id % 6}><Cover category={entry.category} title={entry.title} asset={asset}/>
       <div><h2>{entry.title}</h2><p>资料来源：{entry.source_id ? entry.source_name || sourceNames.get(entry.source_id) || entry.source_id : '手动录入'}</p>
         {creator && <p>{creator}</p>}{(edition || entry.version_hint) && <p className="entry-edition">{edition || entry.version_hint}</p>}</div></aside>

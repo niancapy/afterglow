@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
-import { Dialog } from './dialog';
+import { Dialog, revealDialogError } from './dialog';
 import { quantity } from './quantity';
 import type { WorkDetail } from './work-dialog';
 
@@ -52,6 +52,8 @@ export function GameRecord({row, roundId, reload, saved}: {row:WorkDetail; round
     achievements:editable && validCounts && (combinedHours ? validHours : countsChanged),
     cleared:editable && !round.cleared, perfected:editable && !round.perfected,
   }[editor];
+  const hasDraft = hours !== '' || (editor === 'platforms' && canSave) ||
+    (editor === 'achievements' && (enabled !== round.enabled || unlocked !== String(round.unlocked) || total !== String(round.total ?? '')));
 
   function open(next:Editor) {
     setHours('');setHoursTouched(false);setPlatforms(game.platforms);setEnabled(round.enabled);setUnlocked(String(round.unlocked));setTotal(String(round.total ?? ''));
@@ -111,22 +113,22 @@ export function GameRecord({row, roundId, reload, saved}: {row:WorkDetail; round
       {(['cleared','perfected'] as const).map(key => <label key={key} className="flex items-center gap-1"><input type="checkbox" checked={round[key] || editor === key} disabled={!editable || round[key]} onChange={() => open(key)}/>{titles[key]}</label>)}</fieldset>
       {(round.enabled || editable) && <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm">{round.enabled ? achievementCount(round) : '未记录成就数量'}</p>
         {editable && <Button variant="outline" size="sm" onClick={() => open('achievements')}>{round.enabled ? '更新成就进度' : '设置成就进度'}</Button>}</div>}</div>}
-    {editor && <Dialog title={titles[editor]} close={close}><form className="grid gap-4" onSubmit={submit}>
+    {editor && <Dialog title={titles[editor]} close={close}><form className="grid gap-4" onSubmit={submit} aria-busy={busy} data-draft={hasDraft ? '游戏记录' : undefined}>
       {editor === 'platforms' && <fieldset className="grid gap-2" disabled={busy}><legend className="sr-only">选择实际玩过的平台</legend>{choices.map(choice => <label key={choice}><input type="checkbox" checked={platforms.includes(choice)} onChange={event => setPlatforms(event.target.checked ? [...platforms,choice] : platforms.filter(value => value !== choice))}/> {choice}</label>)}</fieldset>}
       {editor === 'achievements' && reviewCounts && <p role="status">最新记录为{achievementCount(round)}，数量记录{round.enabled ? '已开启' : '已关闭'}。请核对后保存。</p>}
-      {editor === 'achievements' && <fieldset className="grid gap-3" disabled={busy}><label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/> 记录成就进度</label>
+      {editor === 'achievements' && <fieldset className="game-counts grid gap-3" disabled={busy}><label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/> 记录成就进度</label>
         {enabled && <><label>已解锁<Input value={unlocked} inputMode="numeric" onChange={event => setUnlocked(event.target.value)}/></label><label>成就总数<Input value={total} inputMode="numeric" placeholder="可留空" onChange={event => setTotal(event.target.value)}/></label>
           {!validCounts && <p role="status">请填写非负整数；总数须为正整数且不少于已解锁数。已达全成就时两者须相等。</p>}
           {validCounts && !round.perfected && count === maximum && <p role="status">保存后将同时记录本轮全成就。</p>}</>}</fieldset>}
       {(editor === 'hours' || editor === 'initial' || (editor === 'achievements' && !game.needs_initial_hours)) && <>
         <label>{editor === 'initial' ? '已有累计小时数' : editor === 'hours' ? '本次新增小时数' : '同时追加小时数'}
-          <Input autoFocus={editor !== 'achievements'} inputMode="decimal" value={hours} disabled={busy} required={editor !== 'achievements'}
+          <Input data-autofocus={editor !== 'achievements' || undefined} inputMode="decimal" value={hours} disabled={busy} required={editor !== 'achievements'}
             placeholder={editor === 'achievements' ? '可留空' : undefined} aria-describedby={hoursHintId} aria-invalid={hoursTouched && !validHours && (editor !== 'achievements' || combinedHours)}
             onBlur={() => setHoursTouched(true)} onChange={event => setHours(event.target.value)}/></label>
         <p id={hoursHintId} role="status" className="entry-muted empty:hidden">{(editor !== 'achievements' || combinedHours) && hoursHint}</p></>}
       {(editor === 'cleared' || editor === 'perfected') && <div><p>{fill ? `将已解锁成就从 ${round.unlocked} 补到 ${round.total}` : `记录本轮「${titles[editor]}」的达成日期？`}</p><p className="entry-muted mt-2">达成日期保存后不可撤销，仍可继续本轮游玩。</p></div>}
-      {error && <div role="alert">{error} <Button type="button" variant="outline" disabled={busy} onClick={refresh}>重新载入</Button></div>}
-      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={close} disabled={busy}>取消</Button><Button disabled={busy || !canSave}>{fill ? '确认补足' : reviewCounts ? '确认保存' : '保存'}</Button></div>
+      {error && <div role="alert" ref={revealDialogError}><span>{error}</span> <Button type="button" variant="outline" disabled={busy} onClick={refresh}>重新载入</Button></div>}
+      <div className="dialog-actions flex justify-end gap-2"><Button type="button" variant="outline" onClick={close} disabled={busy}>取消</Button><Button disabled={busy || !canSave}>{fill ? '确认补足' : reviewCounts ? '确认保存' : '保存'}</Button></div>
     </form></Dialog>}
   </section>;
 }

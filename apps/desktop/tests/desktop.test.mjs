@@ -4,6 +4,7 @@ import {chromium} from 'playwright-core';
 import {preview} from 'vite';
 import {checkCardLayout, checkCollectCandidate, checkImdbSearch, checkQidianSearchAndRefresh, checkSearch, checkSavedSearch, checkWeReadRefresh} from './search-check.mjs';
 import {checkStatistics} from './statistics-check.mjs';
+import {checkAndroidBackup, checkAndroidCollection, checkAndroidNavigation} from './android-check.mjs';
 
 import {readFileSync} from 'node:fs';
 
@@ -14,6 +15,20 @@ before(async () => {
   browser = await chromium.launch({channel:'msedge',headless:true});
 });
 after(async () => {await browser?.close(); await server?.close();});
+
+for (const [name, check] of [
+  ['手动收藏、记录进度和返回时保留感想草稿', checkAndroidCollection],
+  ['搜索和统计返回原收藏类别，横屏不溢出', checkAndroidNavigation],
+  ['导入前可取消或批量选择版本，确认后刷新收藏', checkAndroidBackup],
+]) {
+  test(`Android · ${name}`, async () => {
+    const page = await browser.newPage({
+      userAgent:'Mozilla/5.0 (Linux; Android 15) Mobile', isMobile:true, hasTouch:true, viewport:{width:320,height:640},
+    });
+    page.setDefaultTimeout(4000);
+    try {await check(page, origin);} finally {await page.close();}
+  });
+}
 
 for (const [width,height] of [[1440,900],[720,480]]) test(`七来源首屏和凭据帮助 ${width}×${height}`, async () => {
   const page = await browser.newPage({viewport:{width,height}});
@@ -491,7 +506,7 @@ test('损坏文件单独提示，感想在冲突后可按新版本重试', async
     await page.keyboard.press('Escape');
     await page.getByRole('button',{name:'设置',exact:true}).click();
     await page.getByRole('button',{name:'系统设置'}).click();
-    await page.getByText(/本地离线备份仅可恢复/).waitFor();
+    await page.getByText(/整份文件夹只能恢复到空库/).waitFor();
   } finally {await page.close();}
 });
 
