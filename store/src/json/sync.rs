@@ -42,6 +42,34 @@ pub struct Conflict {
     pub remote: Option<WorkSummary>,
 }
 
+#[derive(Default)]
+pub struct ImportPlan {
+    pub added: usize,
+    pub identical: usize,
+    pub updated: usize,
+    pub conflicts: Vec<Conflict>,
+    updates: BTreeMap<String, Value>,
+}
+
+impl ImportPlan {
+    pub fn merge(
+        self,
+        local: &Bundle,
+        mut incoming: Bundle,
+        mut choices: BTreeMap<String, Side>,
+    ) -> Result<Bundle> {
+        for (key, doc) in self.updates {
+            incoming.works.insert(key.clone(), doc);
+            choices.insert(key, Side::Remote);
+        }
+        let (result, conflicts) = Bundle::merge(&Bundle::default(), local, &incoming, &choices)?;
+        if !conflicts.is_empty() {
+            return Err("请为每个冲突选择版本".into());
+        }
+        Ok(result)
+    }
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkSummary {
@@ -157,6 +185,41 @@ impl Bundle {
     pub fn work_count(&self) -> usize {
         self.works.len()
     }
+
+    pub fn plan_import(&self, incoming: &Self) -> Result<ImportPlan> {
+        let mut plan = ImportPlan::default();
+        for (key, right) in &incoming.works {
+            let Some(left) = self.works.get(key) else {
+                plan.added += 1;
+                continue;
+            };
+            if left == right {
+                plan.identical += 1;
+                continue;
+            }
+            // 离线备份没有同步基线。只合并共同历史之后可以并存的感想。
+            let common = records(left, "events")?.iter().zip(records(right, "events")?)
+                .take_while(|(a, b)| a == b).count();
+            let mut base = left.clone();
+            base["events"].as_array_mut().unwrap().truncate(common);
+            if let Some(merged) = merge_notes(&base, left, right) {
+                if &merged == left {
+                    plan.identical += 1;
+                } else {
+                    plan.updated += 1;
+                }
+                plan.updates.insert(key.clone(), merged);
+            } else {
+                plan.conflicts.push(Conflict {
+                    key: key.clone(),
+                    local: Some(summary(left)?),
+                    remote: Some(summary(right)?),
+                });
+            }
+        }
+        Ok(plan)
+    }
+
     pub fn merge(
         base: &Self,
         local: &Self,
@@ -277,6 +340,10 @@ impl Library {
 
     pub fn sync_library_id(&self) -> Result<String> {
         let _lock = self.lock()?;
+        self.library_id_locked()
+    }
+
+    fn library_id_locked(&self) -> Result<String> {
         let bytes = fs::read(self.root.join("library.json"))?;
         Ok(
             serde_json::from_slice::<Manifest>(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?
@@ -285,18 +352,35 @@ impl Library {
     }
 
     fn stage_sync(&self, bundle: &Bundle, mapping: &Ids) -> Result<tempfile::TempDir> {
+        // 快照按文件去重，内存库按引用保存 BLOB。只限制首份以外的额外开销。
+        const REPEATED_ASSET_LIMIT: usize = 64 * 1024 * 1024;
+        let mut references = BTreeMap::new();
+        for doc in bundle.works.values() {
+            for asset in records(doc, "assets")? {
+                let file = asset["file"].as_str().ok_or("资源名称无效")?;
+                *references.entry(file).or_insert(0usize) += 1;
+            }
+        }
         let stage = tempfile::Builder::new()
             .prefix(".afterglow-sync-")
             .tempdir_in(&self.root)?;
         let root = stage.path();
         fs::create_dir(root.join("works"))?;
         fs::create_dir(root.join("assets"))?;
+        let mut remaining = REPEATED_ASSET_LIMIT;
         for (name, data) in &bundle.assets {
+            let count = references.remove(name.as_str()).ok_or("存在未引用资源")?;
             let bytes = STANDARD.decode(data)?;
+            remaining = bytes.len().checked_mul(count - 1)
+                .and_then(|extra| remaining.checked_sub(extra))
+                .ok_or("快照中重复引用的资源额外占用超过 64 MiB")?;
             if name.split('.').next() != Some(&digest(&bytes)) {
                 return Err("资源 SHA-256 校验失败".into());
             }
             publish_asset(root, name, &bytes)?;
+        }
+        if !references.is_empty() {
+            return Err("缺少资源".into());
         }
         let mut db = crate::prepare(Connection::open_in_memory()?)?;
         let mut max_work = mapping.values().map(|item| item.0).max().unwrap_or(0);
@@ -345,7 +429,20 @@ impl Library {
     }
 
     pub fn apply_sync(&self, expected: &Bundle, next: &Bundle) -> Result<ApplyOutcome> {
+        self.apply_checked(None, expected, next)
+    }
+
+    pub fn apply_import(&self, id: &str, expected: &Bundle, next: &Bundle) -> Result<ApplyOutcome> {
+        self.apply_checked(Some(id), expected, next)
+    }
+
+    fn apply_checked(&self, id: Option<&str>, expected: &Bundle, next: &Bundle) -> Result<ApplyOutcome> {
         let _lock = self.lock()?;
+        if let Some(id) = id {
+            if id != self.library_id_locked()? {
+                return Err("个人库已切换，请重新选择备份".into());
+            }
+        }
         let (current, mapping) = self.export_locked()?;
         if &current != expected {
             return Err(CONFLICT.into());

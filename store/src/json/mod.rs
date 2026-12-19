@@ -46,7 +46,7 @@ fn ids(db: &Connection) -> Result<Vec<i64>> {
 
 fn safe_path(path: &Path) -> Result<()> {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => Err(format!("不允许个人库路径链接到其他位置：{}", path.display()).into()),
+        Ok(meta) if meta.file_type().is_symlink() => Err(format!("不允许个人库路径链接到其他位置：{}", path.file_name().unwrap_or_default().to_string_lossy()).into()),
         Ok(_) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),
@@ -66,26 +66,11 @@ fn blob_path(root: &Path, name: &str) -> Result<PathBuf> {
     Ok(file)
 }
 
-#[cfg(windows)]
 fn move_new(from: &Path, to: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
-    let wide = |path: &Path| -> io::Result<Vec<u16>> {
-        let mut text: Vec<_> = path.as_os_str().encode_wide().collect();
-        if text.contains(&0) { return Err(io::Error::new(io::ErrorKind::InvalidInput, "无效路径")); }
-        text.push(0);
-        Ok(text)
-    };
-    let from = wide(from)?;
-    let to = wide(to)?;
-    if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 { return Err(io::Error::last_os_error()); }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-fn move_new(from: &Path, to: &Path) -> io::Result<()> {
-    fs::hard_link(from, to)?;
-    fs::remove_file(from)
+    // Android 禁止应用创建硬链接。无覆盖重命名失败时，迁移还需对照暂存文件。
+    let mut stage = tempfile::TempPath::try_from_path(from)?;
+    stage.disable_cleanup(true);
+    stage.persist_noclobber(to).map_err(Into::into)
 }
 
 fn checked_write(path: &Path, bytes: &[u8], replace: bool, check: impl FnOnce() -> Result<()>) -> Result<()> {
@@ -119,7 +104,7 @@ fn publish_asset(root: &Path, name: &str, bytes: &[u8]) -> Result<()> {
     let path = blob_path(root, name)?;
     match fs::read(&path) {
         Ok(existing) if existing == bytes => Ok(()),
-        Ok(_) => Err(format!("{}：资源内容与哈希不符", path.display()).into()),
+        Ok(_) => Err(format!("assets/{name}：资源内容与哈希不符").into()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => checked_write(&path, bytes, false, || Ok(())),
         Err(error) => Err(error.into()),
     }
@@ -127,6 +112,15 @@ fn publish_asset(root: &Path, name: &str, bytes: &[u8]) -> Result<()> {
 
 impl Library {
     pub fn new(root: PathBuf, legacy: PathBuf) -> Self { Self { root, legacy } }
+
+    pub fn check_backup_directory(&self, directory: &Path) -> Result<()> {
+        let path = directory.canonicalize()?;
+        let root = self.root.canonicalize()?;
+        if path.starts_with(root.join("works")) || path.starts_with(root.join("assets")) {
+            return Err("请将备份保存到作品和资源目录之外".into());
+        }
+        Ok(())
+    }
 
     fn lock(&self) -> Result<File> {
         safe_path(&self.root)?;

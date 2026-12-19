@@ -49,6 +49,84 @@ fn sync_merges_independent_books_and_rejects_stale_local_commit() {
 }
 
 #[test]
+fn backup_checks_snapshot_fields_and_preserves_legacy_metadata() {
+    let source = Fixture::new();
+    let library = source.library();
+    let work = SourceWork {
+        source_id: "fixture", source_name: "测试", category: "book", external_id: "1", title: "历史快照",
+        snapshot: r#"{"version_hint":null,"summary":null,"facts":null,"other":1}"#,
+    };
+    let id = library.write(None, |db| {
+        let id = collect_source(db, &work, None, ManualState::Wanted)?;
+        Ok((id, id))
+    }).unwrap();
+    let valid = library.export_sync().unwrap();
+    let mut wire = serde_json::to_value(&valid).unwrap();
+    let doc = wire["works"].as_object_mut().unwrap().values_mut().next().unwrap();
+    doc["work"]["source_snapshot_json"]["version_hint"] = 123.into();
+    let damaged = serde_json::to_vec(doc).unwrap();
+    let invalid = serde_json::from_value(wire).unwrap();
+    let target = Fixture::new();
+    let destination = target.library();
+    book(&destination, "kept");
+    let before = destination.export_sync().unwrap();
+    destination.validate_sync(&valid).unwrap();
+    assert!(destination.validate_sync(&invalid).unwrap_err().to_string().contains("version_hint"));
+    assert!(destination.apply_sync(&before, &invalid).is_err());
+    assert_eq!(destination.export_sync().unwrap(), before);
+
+    let good = book(&library, "readable");
+    fs::write(source.work(id), &damaged).unwrap();
+    let catalog = library.catalog().unwrap();
+    assert!(catalog.revision(good).is_some());
+    assert!(catalog.revision(id).is_none());
+    assert!(catalog.issues.iter().any(|issue| issue.contains("version_hint")));
+    assert_eq!(fs::read(source.work(id)).unwrap(), damaged);
+}
+
+#[test]
+fn backup_limits_repeated_asset_bytes_across_works_before_import() {
+    let source = Fixture::new();
+    let image = vec![0; 1024 * 1024];
+    for external_id in ["1", "2"] {
+        let work = SourceWork {
+            source_id: "fixture", source_name: "测试", category: "book", external_id,
+            title: "共用图片", snapshot: r#"{"has_cover":true}"#,
+        };
+        source.library().write(None, |db| {
+            let id = collect_source(db, &work, Some(("image/png", &image)), ManualState::Wanted)?;
+            Ok((id, ()))
+        }).unwrap();
+    }
+    let shared = source.library().export_sync().unwrap();
+    let target = Fixture::new();
+    let library = target.library();
+    book(&library, "kept");
+    let before = library.export_sync().unwrap();
+    library.validate_sync(&shared).unwrap();
+    let mut wire = serde_json::to_value(shared).unwrap();
+    for doc in wire["works"].as_object_mut().unwrap().values_mut() {
+        let assets = doc["assets"].as_array_mut().unwrap();
+        let mut detail = assets[0].clone();
+        detail["role"] = "detail".into();
+        for index in 0..32 {
+            detail["asset_key"] = format!("detail-{index}").into();
+            assets.push(detail.clone());
+        }
+    }
+    // 两部作品共 66 次引用，首份之外还需 65 MiB。
+    let oversized = serde_json::from_value(wire.clone()).unwrap();
+    assert!(library.validate_sync(&oversized).unwrap_err().to_string().contains("64 MiB"));
+    assert!(library.apply_sync(&before, &oversized).is_err());
+    let first = wire["works"].as_object_mut().unwrap().values_mut().next().unwrap();
+    first["assets"].as_array_mut().unwrap().pop();
+    let at_limit = serde_json::from_value(wire).unwrap();
+    library.validate_sync(&at_limit).unwrap();
+    assert_eq!(library.export_sync().unwrap(), before);
+    assert_eq!(fs::read_dir(target.0.join("assets")).unwrap().count(), 0);
+}
+
+#[test]
 fn sync_recovers_interrupted_directory_switch_and_keeps_committed_version() {
     let fixture=Fixture::new();let library=fixture.library();book(&library,"previous");
     let original=library.export_sync().unwrap();let stage=fixture.0.join(".afterglow-sync-recovery");

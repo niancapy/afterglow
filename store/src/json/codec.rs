@@ -89,9 +89,32 @@ fn records(db: &Connection, table: &str, order: &str, id: i64) -> Result<Vec<Rec
     Ok(result)
 }
 
+fn validate_source_snapshot(work: &Record) -> Result<()> {
+    let Some(snapshot) = work.get("source_snapshot_json") else { return Ok(()) };
+    // 旧快照可以缺少可选字段，已提供的值须能被书架和详情按原类型读取。
+    for field in ["version_hint", "summary"] {
+        if !matches!(snapshot[field], Value::Null | Value::String(_)) {
+            return Err(format!("来源快照 {field} 应为文本").into());
+        }
+    }
+    if !matches!(snapshot["has_cover"], Value::Null | Value::Bool(_)) {
+        return Err("来源快照 has_cover 应为布尔值".into());
+    }
+    if !snapshot["facts"].is_null() {
+        let facts = snapshot["facts"].as_array().ok_or("来源快照 facts 应为数组")?;
+        for fact in facts {
+            if fact["label"].as_str().is_none() || fact["value"].as_str().is_none() {
+                return Err("来源快照 facts 每项的 label 和 value 应为文本".into());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn encode(db: &Connection, id: i64, root: &Path) -> Result<Vec<u8>> {
     validate_history(db, id)?;
     let work = records(db, "works", "work_id", id)?.pop().ok_or("作品不存在")?;
+    validate_source_snapshot(&work)?;
     let mut query = db.prepare("SELECT asset_key,role,media_type,source_url,content FROM assets WHERE work_id=?1 ORDER BY asset_key")?;
     let mut rows = query.query([id])?;
     let mut assets = Vec::new();
@@ -166,18 +189,21 @@ fn validate_history(db: &Connection, id: i64) -> Result<()> {
                 SELECT 1 FROM game_events g WHERE g.round_id=r.round_id AND g.all_achievements))))")?
         .query_row([id], |row| row.get(0))?;
     if invalid_counts { return Err("本轮成就数量与游玩历史或全成就记录不一致".into()); }
+    // 按轮次查事件时也限定作品，复用 (work_id, event_order) 索引。
     let invalid: bool = db.prepare_cached("SELECT EXISTS (SELECT 1 FROM rounds r JOIN works w USING(work_id) WHERE work_id=+?1 AND (
         r.round_id<=0 OR NOT EXISTS(SELECT 1 FROM events WHERE round_id=r.round_id AND kind IN ('start','restart')) OR
         (r.outcome='completed') <> EXISTS(SELECT 1 FROM events WHERE round_id=r.round_id AND completion_kind IS NOT NULL) OR
         (r.outcome='stopped') <> EXISTS(SELECT 1 FROM events WHERE replaced_round_id=r.round_id) OR
         (r.outcome='open' AND EXISTS(SELECT 1 FROM rounds later WHERE later.work_id=+?1 AND later.round_order>r.round_order)) OR
         (r.target_scaled%10<>0 AND NOT (w.category='game' AND r.unit_label IN ('小时','分钟','秒'))) OR
-        EXISTS(SELECT 1 FROM events e JOIN rounds old ON old.round_id=e.replaced_round_id WHERE e.round_id=r.round_id AND old.round_order>=r.round_order) OR
-        EXISTS(SELECT 1 FROM events WHERE round_id=r.round_id AND kind='finish' AND r.target_scaled IS NOT
-            (SELECT max(position_scaled) FROM events WHERE round_id=r.round_id)) OR
-        EXISTS(SELECT 1 FROM events start JOIN events prior USING(round_id) WHERE start.round_id=r.round_id
-            AND start.kind IN ('start','restart') AND prior.event_order<start.event_order) OR
-        EXISTS(SELECT 1 FROM events finish JOIN events later USING(round_id) WHERE finish.round_id=r.round_id AND finish.completion_kind IS NOT NULL
+        EXISTS(SELECT 1 FROM events e JOIN rounds old ON old.round_id=e.replaced_round_id
+            WHERE e.work_id=r.work_id AND e.round_id=r.round_id AND old.round_order>=r.round_order) OR
+        EXISTS(SELECT 1 FROM events WHERE work_id=r.work_id AND round_id=r.round_id AND kind='finish' AND r.target_scaled IS NOT
+            (SELECT max(position_scaled) FROM events WHERE work_id=r.work_id AND round_id=r.round_id)) OR
+        EXISTS(SELECT 1 FROM events start JOIN events prior USING(round_id)
+            WHERE prior.work_id=r.work_id AND start.round_id=r.round_id AND start.kind IN ('start','restart') AND prior.event_order<start.event_order) OR
+        EXISTS(SELECT 1 FROM events finish JOIN events later USING(round_id)
+            WHERE later.work_id=r.work_id AND finish.round_id=r.round_id AND finish.completion_kind IS NOT NULL
             AND later.kind IN ('progress','resume','game') AND later.event_order>finish.event_order
             AND (finish.completion_kind<>'retargeted' OR later.kind='progress' OR later.submitted_at_ms>finish.retargeted_at_ms))))")?
         .query_row([id], |row| row.get(0))?;
@@ -237,6 +263,7 @@ fn decode_document(db: &mut Connection, id: i64, root: &Path, bytes: &[u8], meta
     if !matches!((document.format_version,&document.game), (1,None)|(2,Some(_))) { return Err(format!("不支持的作品格式版本 {}", document.format_version).into()); }
     if document.game.is_some() && document.work.get("category").and_then(Value::as_str) != Some("game") { return Err("仅游戏收藏支持游玩记录".into()); }
     if id <= 0 || document.work.get("work_id").and_then(Value::as_i64) != Some(id) { return Err("作品标识与文件名不符".into()); }
+    validate_source_snapshot(&document.work)?;
     if document.work.get("source_snapshot_json").and_then(|snapshot| snapshot["has_cover"].as_bool()) == Some(true)
         && !document.assets.iter().any(|asset| asset.asset_key == "cover") {
         return Err("来源快照引用的封面没有对应资源".into());
@@ -296,6 +323,8 @@ mod tests {
         let mut restored = crate::open(Path::new(":memory:")).unwrap();
         decode(&mut restored,id,root,&bytes).unwrap();
         assert_eq!(encode(&restored,id,root).unwrap(),bytes);
+        restored.execute("UPDATE events SET kind='resume' WHERE event_id='legacy-archive'", []).unwrap();
+        assert!(encode(&restored,id,root).is_err());
     }
 
     #[test]
@@ -332,19 +361,32 @@ mod tests {
         let mut restored = crate::open(Path::new(":memory:")).unwrap();
         decode(&mut restored, id, &root, &bytes).unwrap();
         assert_eq!(encode(&restored, id, &root).unwrap(), bytes);
+        restored.execute(r#"UPDATE works SET source_snapshot_json='{"facts":[null]}'"#, []).unwrap();
+        assert!(encode(&restored, id, &root).is_err());
         let mut empty = crate::open(Path::new(":memory:")).unwrap();
         for (pointer, replacement) in [
             ("/work/work_id", serde_json::json!(id+1)),
             ("/work/category", serde_json::json!(42)),
+            ("/work/source_snapshot_json", serde_json::json!({"version_hint":123})),
+            ("/work/source_snapshot_json", serde_json::json!({"summary":false})),
+            ("/work/source_snapshot_json/facts", serde_json::json!({})),
+            ("/work/source_snapshot_json/facts", serde_json::json!([{"label":"作者"}])),
+            ("/work/source_snapshot_json/facts", serde_json::json!([{"label":1,"value":"姓名"}])),
+            ("/work/source_snapshot_json/facts", serde_json::json!([{"label":"作者","value":false}])),
+            ("/work/source_snapshot_json/has_cover", serde_json::json!("true")),
             ("/format_version", serde_json::json!(2)),
             ("/rounds/0/outcome", serde_json::json!("open")),
+            ("/rounds/0/target_scaled", serde_json::json!(10)),
+            ("/events/0/event_order", serde_json::json!(4)),
             ("/events/1/occurred_on", serde_json::json!("2023-02-29")),
             ("/assets", serde_json::json!([])),
             ("/assets/0/file", serde_json::json!("../settings.json")),
         ] {
             let mut edit = document.clone();
             *edit.pointer_mut(pointer).unwrap() = replacement;
-            assert!(decode(&mut empty,id,&root,&serde_json::to_vec(&edit).unwrap()).is_err(), "{pointer}");
+            let edited = serde_json::to_vec(&edit).unwrap();
+            assert!(decode_catalog(&mut empty,id,&root,&edited).is_err(), "{pointer}");
+            assert!(decode(&mut empty,id,&root,&edited).is_err(), "{pointer}");
         }
         let mut extra = document.clone();
         extra["events"][0]["new_field"] = true.into();

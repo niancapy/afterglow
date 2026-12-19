@@ -59,7 +59,7 @@ fn check_existing(stage: &Path, destination: &Path) -> Result<()> {
             safe_path(&path)?;
             let expected = stage.join(entry.file_name());
             if !entry.file_type()?.is_file() || !expected.try_exists()? || fs::read(&path)? != fs::read(expected)? {
-                return Err(format!("{} 与迁移快照冲突，请先备份并移走冲突文件", path.display()).into());
+                return Err(format!("{} 与迁移快照冲突，请先备份并移走冲突文件", entry.file_name().to_string_lossy()).into());
             }
         }
     }
@@ -67,14 +67,15 @@ fn check_existing(stage: &Path, destination: &Path) -> Result<()> {
 }
 
 fn install(stage: &Path, destination: &Path) -> Result<()> {
+    let name = destination.file_name().unwrap().to_string_lossy();
     match super::move_new(stage, destination) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             safe_path(destination)?;
             if fs::read(destination)? == fs::read(stage)? { Ok(()) }
-            else { Err(format!("{} 已被修改，请重新载入", destination.display()).into()) }
+            else { Err(format!("{name} 已被修改，请重新载入").into()) }
         }
-        Err(error) => Err(format!("无法发布 {}：{error}", destination.display()).into()),
+        Err(error) => Err(format!("无法保存 {name}：{error}").into()),
     }
 }
 
@@ -106,7 +107,7 @@ fn publish_files(stage: &Path, root: &Path) -> Result<()> {
 }
 
 pub(super) fn initialize(root: &Path, legacy: &Path) -> Result<()> {
-    let source = snapshot(legacy).map_err(|error| format!("读取旧库 {}：{error}", legacy.display()))?;
+    let source = snapshot(legacy).map_err(|error| format!("读取旧库失败：{error}"))?;
     let library_id: String = source.query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))?;
     let stage = root.join(format!(".migration-{library_id}"));
     fs::create_dir(&stage)?;
@@ -122,7 +123,7 @@ pub(super) fn stage_restore(source: &Path, stage: &Path) -> Result<usize> {
     for folder in ["works", "assets"] {
         let path = source.join(folder);
         safe_path(&path)?;
-        if !path.is_dir() { return Err(format!("缺少备份目录 {}", path.display()).into()); }
+        if !path.is_dir() { return Err(format!("缺少备份目录 {folder}").into()); }
     }
     let backup = super::Library::new(source.into(), Default::default()).load(None)?;
     if !backup.issues.is_empty() { return Err(backup.issues.join("\n").into()); }
