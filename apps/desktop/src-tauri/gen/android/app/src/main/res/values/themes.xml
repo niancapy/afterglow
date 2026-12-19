@@ -1,6 +1,6 @@
 <resources>
     <style name="Theme.afterglow" parent="Theme.Material3.Light.NoActionBar">
-        <item name="android:windowBackground">#F5F6F2</item>
+        <item name="android:windowBackground">#FFFEFB</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>

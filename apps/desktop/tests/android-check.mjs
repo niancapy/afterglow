@@ -128,6 +128,12 @@ export async function checkAndroidNavigation(page, origin) {
   const shelf = page.getByRole('heading',{name:'还没有收藏影视'});
   await tap('搜索');
   await page.getByLabel('作品关键词').fill('晚霞');
+  await tap('手动收藏');
+  const form = page.getByRole('form',{name:'手动收藏'});
+  assert.equal(await form.getByLabel('标题').inputValue(),'晚霞');
+  assert.equal(await form.getByLabel('类别').inputValue(),'screen');
+  await back(page);
+  await form.waitFor({state:'hidden'});
   await tap('搜索作品');
   await page.getByRole('button',{name:/晚霞/}).waitFor();
   await tap('查看 Bangumi 全部结果');

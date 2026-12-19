@@ -23,8 +23,9 @@ export function TitleBar({collapsed, toggle}: {collapsed: boolean; toggle: () =>
   const sidebarLabel = collapsed ? '展开侧边栏' : '折叠侧边栏';
   const sizeLabel = maximized ? '恢复' : '最大化';
   return <header className="title-bar">
-    <button aria-label={sidebarLabel} title={sidebarLabel} aria-expanded={!collapsed} aria-controls="app-sidebar" onClick={toggle}><Glyph name="sidebar"/></button>
     <strong className="brand" data-tauri-drag-region>Afterglow</strong>
+    <button aria-label={sidebarLabel} title={sidebarLabel} aria-expanded={!collapsed} aria-controls="app-sidebar" onClick={toggle}><Glyph name="sidebar"/></button>
+    <div className="title-drag" data-tauri-drag-region/>
     <button title="最小化" aria-label="最小化" onClick={() => void getCurrentWindow().minimize()}><Glyph name="minimize"/></button>
     <button title={sizeLabel} aria-label={sizeLabel} onClick={() => void getCurrentWindow().toggleMaximize()}><Glyph name={maximized ? 'restore' : 'maximize'}/></button>
     <button className="window-close" title="关闭窗口" aria-label="关闭窗口" onClick={() => void getCurrentWindow().close()}><Glyph name="close"/></button>

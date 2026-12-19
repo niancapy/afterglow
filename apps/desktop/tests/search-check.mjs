@@ -422,6 +422,10 @@ export async function checkSearch(page, origin) {
   const keyword = page.getByRole('textbox',{name:'作品关键词'});
   const search = page.getByRole('button',{name:'搜索作品'});
   assert.doesNotMatch(await page.getByRole('main').innerText(), /Bangumi/);
+  const scope = page.getByText('已启用 2 个影视数据源');
+  await scope.click();
+  assert.match(await page.getByRole('main').innerText(), /Bangumi、豆瓣/);
+  await scope.click();
   await keyword.fill('A');
   assert.doesNotMatch(await page.getByRole('main').innerText(), /Bangumi/);
   await search.click();

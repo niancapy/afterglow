@@ -1,14 +1,19 @@
-import { useId, useLayoutEffect, useRef, useState, type RefObject, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject, type ReactNode } from 'react';
 import { Button } from './components/ui/button';
+import { Icon } from './components/ui/icon';
 import { isAndroid } from './platform';
 
 export function revealDialogError(element: HTMLElement | null) {
   element?.scrollIntoView({block:'nearest'});
 }
 
+export function cancelEditor(event: MouseEvent<HTMLButtonElement>) {
+  event.currentTarget.closest('dialog')!.dispatchEvent(new Event('cancel', {cancelable:true}));
+}
+
 export function DiscardDialog({draft, keep, discard}: {draft:string; keep:()=>void; discard:()=>void}) {
   return <Dialog title={`放弃未保存的${draft}？`} close={keep}>
-    <div className="flex gap-2">
+    <div className="flex flex-wrap justify-end gap-2">
       <Button data-autofocus onClick={keep}>继续编辑</Button>
       <Button variant="destructive" onClick={discard}>放弃{draft}</Button>
     </div>
@@ -23,9 +28,21 @@ export function Dialog({title, close, children, entry = false, fallbackFocus}: {
     const dialog = ref.current!;
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.showModal();
-    dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
-    return () => { dialog.close(); if (trigger?.isConnected) trigger.focus({preventScroll: true}); else fallbackFocus?.current?.focus(); };
+    return () => {
+      dialog.close();
+      const target = trigger?.isConnected && !trigger.matches(':disabled') ? trigger :
+        fallbackFocus?.current ?? dialog.parentElement?.closest('dialog')?.querySelector<HTMLElement>('.entry-close');
+      // 放弃草稿会同时卸载两层弹窗，等内层解除模态后才能聚焦原入口。
+      queueMicrotask(() => target?.focus({preventScroll:target === trigger}));
+    };
   }, []);
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    dialog.scrollTop = 0;
+    const initial = dialog.querySelector<HTMLElement>('[data-autofocus]');
+    if (initial) initial.focus();
+    else if (!dialog.contains(document.activeElement)) dialog.querySelector('button')?.focus();
+  }, [title]);
   function dismiss() {
     const dialog = ref.current!;
     if (dialog.querySelector('[aria-busy="true"], dialog[open]')) return;
@@ -37,7 +54,9 @@ export function Dialog({title, close, children, entry = false, fallbackFocus}: {
     }
     close();
   }
-  return <dialog ref={ref} className={`app-dialog${entry ? ' entry-dialog' : ''}`} aria-labelledby={label} onCancel={event => {event.preventDefault(); event.stopPropagation(); dismiss();}}
+  return <dialog ref={ref} className={`app-dialog${entry ? ' entry-dialog' : ''}`}
+    aria-label={entry ? title : undefined} aria-labelledby={entry ? undefined : label}
+    onCancel={event => {event.preventDefault(); event.stopPropagation(); dismiss();}}
     onKeyDown={event => {
       if ((event.target as HTMLElement).closest('dialog') !== event.currentTarget) return;
       if (event.key === 'Escape') {
@@ -52,7 +71,7 @@ export function Dialog({title, close, children, entry = false, fallbackFocus}: {
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
-    {entry ? <><span id={label} className="sr-only">{title}</span><Button className="entry-close" variant="ghost" size="sm" onClick={dismiss}>关闭</Button></>
+    {entry ? <Button className="entry-close" variant="ghost" size="icon" title="关闭" aria-label="关闭" onClick={dismiss}><Icon name="close"/></Button>
       : <header className="mb-5 flex items-start justify-between gap-4"><h2 id={label} className="text-xl font-semibold">{title}</h2><Button variant="outline" onClick={dismiss}>关闭</Button></header>}{children}
     {draft && <DiscardDialog draft={draft} keep={() => setDraft('')} discard={close}/>}
   </dialog>;

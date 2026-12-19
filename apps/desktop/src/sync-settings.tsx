@@ -3,7 +3,7 @@ import {invoke} from '@tauri-apps/api/core';
 import type {SyncCommands, SyncResolution, SyncSettings, SyncSide, SyncStatus, SyncTarget, SyncWork} from '../src-tauri/src/sync/contract';
 import {Button} from './components/ui/button';
 import {Input} from './components/ui/input';
-import {Dialog} from './dialog';
+import {Dialog, revealDialogError} from './dialog';
 import {fieldStyle} from './collect';
 import {isAndroid} from './platform';
 
@@ -105,24 +105,45 @@ export function MergePreview({status, busy, resolve, timeZone, backup = false}: 
 }) {
   const [choices, setChoices] = useState<Record<string,SyncSide>>({});
   const incoming = backup ? '备份' : '远端';
+  const remaining = status.conflicts.length - Object.keys(choices).length;
   function chooseAll(side: SyncSide) {
     if (backup) setChoices(Object.fromEntries(status.conflicts.map(({key}) => [key, side])));
     else resolve({action:'all',side});
   }
-  function version(work: SyncWork | null) {
-    return work ? <><span>{work.title}</span><span className={hint}>{work.roundCount} 轮 · {work.eventCount} 条记录 · {date(work.latestEventMs,timeZone)}</span>{work.lastNote && <span className="whitespace-pre-wrap">{work.lastNote}</span>}</> : <span className={hint}>此侧缺项</span>;
+  function version(work: SyncWork | null, sharedTitle: boolean) {
+    if (!work) return <span className={hint}>此侧缺项</span>;
+    return <>
+      <span className={sharedTitle ? 'sr-only' : undefined}>{work.title}</span>
+      <span className={hint}>{work.roundCount} 轮 · {work.eventCount} 条记录 · {date(work.latestEventMs,timeZone)}</span>
+      {work.lastNote && <span className="whitespace-pre-wrap">{work.lastNote}</span>}
+    </>;
   }
   const cancel = () => {if (!busy) resolve({action:'cancel'});};
-  return <Dialog title={backup ? '确认导入' : '确认同步'} close={cancel}><fieldset disabled={busy} aria-busy={busy} className="grid gap-4">
-    <p>{status.message}</p>
-    {status.conflicts.map(({key,local,remote}) => <fieldset key={key} className="grid min-w-0 gap-2 wrap-anywhere"><legend>{local?.title || remote?.title}</legend>
-      {(['local','remote'] as const).map(side => <label key={side} className="flex items-start gap-2 rounded-md border p-2.5 text-sm"><input className="mt-1" type="radio" name={`version-${key}`} checked={choices[key] === side} onChange={() => setChoices({...choices,[key]:side})}/><span className="grid min-w-0 gap-1"><strong>{side === 'local' ? '保留本地' : `采用${incoming}`}</strong>{version(side === 'local' ? local : remote)}</span></label>)}
+  return <Dialog title={backup ? '确认导入' : '确认同步'} close={cancel}><fieldset disabled={busy} aria-busy={busy} className="merge-preview">
+    {status.message && <p>{status.message}</p>}
+    {status.conflicts.map(({key,local,remote}) => <fieldset key={key} className="merge-work">
+      <legend>{local?.title || remote?.title}</legend>
+      {(['local','remote'] as const).map(side => <label key={side}>
+        <input type="radio" name={`version-${key}`} checked={choices[key] === side} onChange={() => setChoices({...choices,[key]:side})}/>
+        <span className="grid min-w-0 gap-1">
+          <strong>{side === 'local' ? '保留本地' : `采用${incoming}`}</strong>
+          {version(side === 'local' ? local : remote, local?.title === remote?.title)}
+        </span>
+      </label>)}
     </fieldset>)}
     <p className={hint}>{backup ? '仅在本机的作品会保留。确认合并后，选用备份的作品会被替换，包括它的全部记录。' : '确认后会校验快照，再按所选版本更新收藏。取消会保持本地和远端原样。'}</p>
-    {busy && backup && <p role="status">正在处理备份…</p>}
-    <div className="flex flex-wrap gap-2"><Button disabled={Object.keys(choices).length !== status.conflicts.length} onClick={() => resolve({action:'select',choices})}>确认合并</Button>
-      {status.conflicts.length > (backup ? 1 : 0) && <><Button variant="outline" onClick={() => chooseAll('local')}>全部保留本地</Button><Button variant="outline" onClick={() => chooseAll('remote')}>全部采用{incoming}</Button></>}
-      <Button variant="ghost" onClick={cancel}>取消</Button></div>
+    {status.conflicts.length > (backup ? 1 : 0) && <>
+      {!backup && <p className="text-sm font-medium">以下两项会直接提交全部冲突的选择。</p>}
+      <div className="merge-bulk">
+        <Button variant="outline" onClick={() => chooseAll('local')}>全部保留本地</Button>
+        <Button variant="outline" onClick={() => chooseAll('remote')}>全部采用{incoming}</Button>
+      </div>
+    </>}
+    <div className="merge-actions">
+      <span role="status">{busy ? (backup ? '正在处理备份…' : '正在同步…') : remaining > 0 && `还有 ${remaining} 部待选`}</span>
+      <Button variant="ghost" onClick={cancel}>取消</Button>
+      <Button disabled={remaining !== 0} onClick={() => resolve({action:'select',choices})}>确认合并</Button>
+    </div>
   </fieldset></Dialog>;
 }
 
@@ -164,11 +185,21 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
     setInvalid(''); setError(''); setNotice('');
   }
   function field(key: string, label: string, required = false) {
-    return <label className={fieldLabel}>{label}<Input value={Reflect.get(target,key)} required={required} aria-invalid={!!error && invalid === key} aria-describedby={error && invalid === key ? 'sync-error':undefined} onChange={event => edit({[key]:event.target.value})}/></label>;
+    const hasError = !!error && invalid === key;
+    return <div>
+      <label className={fieldLabel}>{label}<Input name={key} spellCheck={false} autoComplete="off"
+        value={Reflect.get(target,key)} required={required} aria-invalid={hasError}
+        aria-describedby={hasError ? 'sync-error':undefined} onChange={event => edit({[key]:event.target.value})}/></label>
+      {hasError && <p role="alert" id="sync-error">{error}</p>}
+    </div>;
   }
-  async function submit(test: boolean) {
+  async function submit(test: boolean, form: HTMLFormElement) {
     const invalid = invalidField(target);
-    if (invalid) {setInvalid(invalid[0]); setError(invalid[1]); setNotice(''); return;}
+    if (invalid) {
+      setInvalid(invalid[0]); setError(invalid[1]); setNotice('');
+      (form.elements.namedItem(invalid[0]) as HTMLInputElement).focus();
+      return;
+    }
     setError(''); setNotice(''); setTesting(test);
     try {
       const args = {target,...(needsSecret && secret ? {secret} : {})};
@@ -181,25 +212,34 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
       }
     } catch (reason) {setError(`${test ? '连接测试' : '保存配置'}失败：${String(reason)}`);} finally {setTesting(false);}
   }
-  return <div className="grid gap-5"><section className="grid gap-2 rounded-lg border p-4"><label className="font-medium"><input type="checkbox" role="switch" checked={enabled} disabled={locked} onChange={event => setEnabled(event.target.checked)}/> 启用同步</label>
-    <p><strong className="rounded-md bg-muted px-2 py-1 text-sm">{phases[phase]}</strong> · {summary(saved.target)}</p><p>最近成功：{state.lastSuccessMs === null ? '尚未同步' : date(state.lastSuccessMs,timeZone)}</p>
+  return <div className="sync-settings"><section className="sync-overview">
+    <label><input type="checkbox" role="switch" checked={enabled} disabled={locked} onChange={event => {setEnabled(event.target.checked); setNotice('');}}/>启用同步</label>
+    <Button disabled={locked || dirty || !saved.enabled || !saved.target || state.phase === 'preview'} onClick={() => void model.synchronize()}>{phase === 'running' ? '同步中…' : state.phase === 'error' ? '重试同步' : '立即同步'}</Button>
+    <p><strong>{phases[phase]}</strong> · {summary(saved.target)}</p>
+    <p className={hint}>最近成功：{state.lastSuccessMs === null ? '尚未同步' : date(state.lastSuccessMs,timeZone)}</p>
     {state.phase === 'success' && state.message && <p role="status">{state.message}</p>}
     {state.phase === 'error' && <p role="alert">{state.message || '同步未完成，请重试'}</p>}
-    <Button className="justify-self-start" disabled={locked || dirty || !saved.enabled || !saved.target || state.phase === 'preview'} onClick={() => void model.synchronize()}>{phase === 'running' ? '同步中…' : state.phase === 'error' ? '重试同步' : '立即同步'}</Button>
-    {dirty ? <p className={hint}>请先保存配置后再同步。</p> : !enabled && <p className={hint}>同步已关闭，当前仅在本机保存数据。</p>}</section>
-    <form onSubmit={event => {event.preventDefault(); void submit(((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement)?.value === 'test');}}>
-    <fieldset className="grid gap-3" disabled={locked}><legend>连接配置</legend><div className="flex flex-wrap gap-2">{(Object.keys(names) as Kind[]).map(option => <Button type="button" key={option} aria-pressed={kind === option} variant={kind === option ? 'secondary':'outline'} onClick={() => {setKind(option); setVisible(false); setNotice(''); setError('');}}>{names[option]}</Button>)}</div>
+    {dirty && <p className={hint}>保存配置后才能同步。</p>}</section>
+    <form className="settings-block" onSubmit={event => {
+      event.preventDefault();
+      const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
+      void submit(submitter?.value === 'test', event.currentTarget);
+    }}>
+    <fieldset className="grid gap-4" disabled={locked}><legend>连接配置</legend>
+      <div className="sync-targets">{(Object.keys(names) as Kind[]).map(option =>
+        <Button type="button" key={option} aria-pressed={kind === option} variant={kind === option ? 'secondary':'ghost'}
+          onClick={() => {setKind(option); setVisible(false); setNotice(''); setError(''); setInvalid('');}}>{names[option]}</Button>)}</div>
     {target.kind === 'git' && <>{field('url','仓库地址',true)}{field('branch','分支名称',true)}{field('path','仓库子路径')}
       <label className={fieldLabel}>认证方式<select className={fieldStyle} value={target.authenticated ? 'https':'none'} onChange={event => edit({authenticated:event.target.value === 'https',username:''})}><option value="none">无认证</option><option value="https">HTTPS 令牌 / 密码</option></select></label>
       {target.authenticated && field('username','用户名')}<p className={hint}>支持 HTTPS 和本地仓库路径，暂不支持 SSH。连接测试验证远端读取，推送权限在同步时验证。</p></>}
     {target.kind === 'webdav' && <>{field('url','服务地址',true)}{field('path','远端路径')}{field('username','用户名')}<p className={hint}>有账号时建议使用应用专用密码。</p></>}
     {target.kind === 's3' && <>{field('endpoint','服务端点',true)}{field('region','区域',true)}{field('bucket','存储桶',true)}{field('prefix','对象前缀')}{field('accessKeyId','Access Key ID',true)}<label><input type="checkbox" checked={target.pathStyle} onChange={event => edit({pathStyle:event.target.checked})}/> 路径风格访问（Path Style）</label></>}
-    {needsSecret && <><label className={fieldLabel}>{kind === 's3' ? 'Secret Access Key' : '令牌 / 密码'}<Input autoComplete="new-password" type={visible ? 'text':'password'} required={!reusable} placeholder={reusable ? '已保存凭据（留空保持不变）' : '输入新凭据'} value={secret} onChange={event => setSecrets({...secrets,[kind]:event.target.value})}/></label>
+    {needsSecret && <><label className={fieldLabel}>{kind === 's3' ? 'Secret Access Key' : '令牌 / 密码'}<Input autoComplete="new-password" spellCheck={false} type={visible ? 'text':'password'} required={!reusable} placeholder={reusable ? '已保存凭据（留空保持不变）' : '输入新凭据'} value={secret} onChange={event => {setSecrets({...secrets,[kind]:event.target.value}); setNotice('');}}/></label>
       <Button className="justify-self-start" type="button" variant="ghost" aria-pressed={visible} disabled={!secret} onClick={() => setVisible(!visible)}>{visible ? '隐藏':'显示'}新凭据</Button>{saved.hasSecret && !same && <p className={hint}>目标已变更，请重新输入凭据。</p>}</>}
     <p className="text-sm text-muted-foreground">网络请求使用「系统设置 → 网络代理」。请将凭据填入专用字段。</p>
     <div className="flex flex-wrap gap-2"><Button variant="outline" value="test">{testing ? '正在测试连接…':'测试连接'}</Button><Button disabled={!dirty} value="save">{model.saving ? '正在保存…' : '保存配置'}</Button></div></fieldset></form>
-    {notice && <p role="status">{notice}</p>}{error && <p role="alert" id="sync-error">{error}</p>}
-    {model.saveError && <p role="alert">{model.saveError}</p>}
+    {notice && <p role="status">{notice}</p>}{error && !invalid && <p role="alert" ref={revealDialogError}>{error}</p>}
+    {model.saveError && <p role="alert" ref={revealDialogError}>{model.saveError}</p>}
     {state.phase === 'preview' && state.preview && <MergePreview key={state.preview} status={state} busy={model.busy} resolve={model.synchronize} timeZone={timeZone}/>}
   </div>;
 }

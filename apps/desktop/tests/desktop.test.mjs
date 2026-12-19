@@ -1068,6 +1068,7 @@ test('书架直接换布局，跨类别保留筛选和位置，转到搜索后�
     const input = page.getByRole('textbox',{name:'筛选本机收藏'});
     const first = page.locator('.shelf-caption strong').first();
     await first.waitFor();
+    assert.equal(await page.getByRole('button',{name:/^长篇小说 0\s*累计/}).count(),1);
     assert.ok(await first.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
     await layout.selectOption('detail');
     await page.getByRole('alert').filter({hasText:'写入失败'}).waitFor();
@@ -1084,6 +1085,18 @@ test('书架直接换布局，跨类别保留筛选和位置，转到搜索后�
     assert.equal(await input.inputValue(),'小说');
     assert.equal(await page.locator('main').evaluate(el => el.scrollTop),850);
     assert.ok(await page.getByRole('button',{name:/^在读/,pressed:true}).isVisible());
+    await input.press('Escape');
+    for (const height of [480,660]) {
+      await page.setViewportSize({width:720,height});
+      await button('书籍').focus();
+      await page.locator('main').evaluate(el => el.scrollTop = 620);
+      await page.keyboard.press('Control+f');
+      assert.ok(await input.evaluate(el => el.getBoundingClientRect().top >= 0));
+      await input.fill('小说 23');
+      assert.equal(await page.locator('.shelf-card').count(),1);
+      await input.press('Escape');
+      assert.equal(await page.locator('main').evaluate(el => el.scrollTop),620);
+    }
     await input.fill('星际旅行');
     await button('去数据源搜索').click();
     assert.equal(await page.getByRole('textbox',{name:'作品关键词'}).inputValue(),'星际旅行');

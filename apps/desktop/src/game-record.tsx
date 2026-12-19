@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
-import { Dialog, revealDialogError } from './dialog';
+import { cancelEditor, Dialog, revealDialogError } from './dialog';
 import { quantity } from './quantity';
 import type { WorkDetail } from './work-dialog';
 
@@ -105,7 +105,7 @@ export function GameRecord({row, roundId, reload, saved}: {row:WorkDetail; round
       });setError('');
     } catch (reason) {setError(String(reason));} finally {saving.current=false;setBusy(false);}
   }
-  return <section className="grid gap-3" aria-label="游戏游玩记录">
+  return <section className="game-record grid gap-3" aria-label="游戏游玩记录">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h3>累计游玩</h3><p className="entry-position">{game.needs_initial_hours ? '待设置' : `${quantity(game.hours_scaled ?? '0')} 小时`}</p></div>
       <Button size="sm" onClick={() => open(game.needs_initial_hours ? 'initial' : 'hours')}>{game.needs_initial_hours ? titles.initial : titles.hours}</Button></div>
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h3>我的游玩平台</h3><p>{game.platforms.join('、') || '选择平台'}</p></div><Button aria-label="编辑游玩平台" variant="outline" size="sm" onClick={() => open('platforms')}>编辑</Button></div>
@@ -113,7 +113,7 @@ export function GameRecord({row, roundId, reload, saved}: {row:WorkDetail; round
       {(['cleared','perfected'] as const).map(key => <label key={key} className="flex items-center gap-1"><input type="checkbox" checked={round[key] || editor === key} disabled={!editable || round[key]} onChange={() => open(key)}/>{titles[key]}</label>)}</fieldset>
       {(round.enabled || editable) && <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm">{round.enabled ? achievementCount(round) : '未记录成就数量'}</p>
         {editable && <Button variant="outline" size="sm" onClick={() => open('achievements')}>{round.enabled ? '更新成就进度' : '设置成就进度'}</Button>}</div>}</div>}
-    {editor && <Dialog title={titles[editor]} close={close}><form className="grid gap-4" onSubmit={submit} aria-busy={busy} data-draft={hasDraft ? '游戏记录' : undefined}>
+    {editor && <Dialog title={titles[editor]} close={close}><form className="game-editor grid gap-4" onSubmit={submit} aria-busy={busy} data-draft={hasDraft ? '游戏记录' : undefined}>
       {editor === 'platforms' && <fieldset className="grid gap-2" disabled={busy}><legend className="sr-only">选择实际玩过的平台</legend>{choices.map(choice => <label key={choice}><input type="checkbox" checked={platforms.includes(choice)} onChange={event => setPlatforms(event.target.checked ? [...platforms,choice] : platforms.filter(value => value !== choice))}/> {choice}</label>)}</fieldset>}
       {editor === 'achievements' && reviewCounts && <p role="status">最新记录为{achievementCount(round)}，数量记录{round.enabled ? '已开启' : '已关闭'}。请核对后保存。</p>}
       {editor === 'achievements' && <fieldset className="game-counts grid gap-3" disabled={busy}><label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/> 记录成就进度</label>
@@ -128,7 +128,7 @@ export function GameRecord({row, roundId, reload, saved}: {row:WorkDetail; round
         <p id={hoursHintId} role="status" className="entry-muted empty:hidden">{(editor !== 'achievements' || combinedHours) && hoursHint}</p></>}
       {(editor === 'cleared' || editor === 'perfected') && <div><p>{fill ? `将已解锁成就从 ${round.unlocked} 补到 ${round.total}` : `记录本轮「${titles[editor]}」的达成日期？`}</p><p className="entry-muted mt-2">达成日期保存后不可撤销，仍可继续本轮游玩。</p></div>}
       {error && <div role="alert" ref={revealDialogError}><span>{error}</span> <Button type="button" variant="outline" disabled={busy} onClick={refresh}>重新载入</Button></div>}
-      <div className="dialog-actions flex justify-end gap-2"><Button type="button" variant="outline" onClick={close} disabled={busy}>取消</Button><Button disabled={busy || !canSave}>{fill ? '确认补足' : reviewCounts ? '确认保存' : '保存'}</Button></div>
+      <div className="dialog-actions flex justify-end gap-2"><Button type="button" variant="outline" onClick={cancelEditor} disabled={busy}>取消</Button><Button disabled={busy || !canSave}>{fill ? '确认补足' : reviewCounts ? '确认保存' : '保存'}</Button></div>
     </form></Dialog>}
   </section>;
 }

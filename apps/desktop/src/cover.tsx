@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { categories, type Category } from './collect';
+import type { EntryData } from './entry-layout';
 
 export type CoverRef = { workId: number } | { sourceRef: string };
-export function Cover({ category, title, asset, lazy }: {category: Category; title: string; asset?: CoverRef | null; lazy?: boolean}) {
+export function Cover({ entry, asset, lazy }: {entry: EntryData; asset?: CoverRef | null; lazy?: boolean}) {
+  const { category, title } = entry;
+  const tone = (entry.work_id ?? title.charCodeAt(0) + title.charCodeAt(title.length - 1)) % 9;
   const cover = useRef<HTMLSpanElement>(null);
   const local = asset && 'workId' in asset ? asset.workId : undefined;
   const remote = asset && 'sourceRef' in asset ? asset.sourceRef : undefined;
@@ -38,7 +40,7 @@ export function Cover({ category, title, asset, lazy }: {category: Category; tit
       if (url) URL.revokeObjectURL(url);
     };
   }, [local, remote, lazy]);
-  return <span ref={cover} className={`work-cover cover-${category}`} aria-label={`${categories[category]}封面：${title}`}>
+  return <span ref={cover} className={`work-cover cover-${category}`} data-tone={tone} aria-hidden="true">
     {image && image.key === (local ?? remote) ? <img alt="" src={image.url} onError={() => setImage(null)} /> : <span>{title}</span>}
   </span>;
 }

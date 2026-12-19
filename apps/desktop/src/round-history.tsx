@@ -4,7 +4,10 @@ import { Button } from './components/ui/button';
 import { quantity } from './quantity';
 import { categoryTerms, type Category } from './collect';
 
-type HistoryProps = {workId: number; roundId: number; unit: string | null; timeZone: string; category: Category};
+type HistoryProps = {
+  workId: number; roundId: number; unit: string | null; timeZone: string; category: Category;
+  latest?: {latest_note: string | null; latest_note_at_ms?: number | null};
+};
 const actions = {start: '开始本轮', restart: '重新开始', resume: '继续本轮', progress: '记录进度', finish: '完成本轮', note: '感想', archive: '归档', restore: '恢复收藏'};
 type HistoryEvent = {event_id: string; kind: keyof typeof actions; game_description?:string|null; occurred_at_ms: number | null; occurred_on: string | null;
   note_text: string | null; position_scaled: string | null; previous_scaled: string | null; elapsed_days: number | null; completion_kind: string | null};
@@ -22,7 +25,7 @@ function describe(event: HistoryEvent, category: HistoryProps['category'], unit:
   return `${progressVerb}第 ${start === end ? end : `${start}–${end}`} ${unit}`;
 }
 
-export function RoundHistory({workId, roundId, unit, timeZone, category}: HistoryProps) {
+export function RoundHistory({workId, roundId, unit, timeZone, category, latest}: HistoryProps) {
   const [request, setRequest] = useState<{before: number | null}>({before: null});
   const [page, setPage] = useState<Page>({events: [], next_before: null});
   const [loading, setLoading] = useState(true);
@@ -47,14 +50,19 @@ export function RoundHistory({workId, roundId, unit, timeZone, category}: Histor
     setRequest({before});
   }
   const clock = new Intl.DateTimeFormat('zh-CN', {timeZone, dateStyle: 'medium', timeStyle: 'medium', hour12: false});
-  return <section className="grid gap-3 text-sm">
+  // 最近感想跨轮次，只有本轮倒序第一条感想可能与上方全文对应。
+  const firstNote = page.events.find(event => event.kind === 'note');
+  const shownAbove = firstNote && latest && firstNote.note_text === latest.latest_note &&
+    firstNote.occurred_at_ms === (latest.latest_note_at_ms ?? null) ? firstNote : undefined;
+  return <section className="entry-history">
     <h3>本轮记录</h3>
-    {page.events.length > 0 && <ol aria-label="本轮记录" className="grid gap-1.5">{page.events.map(event => <li key={event.event_id} className="entry-history-row">
-      {event.note_text !== null && <p className="entry-history-note">{event.note_text}</p>}
+    {page.events.length > 0 && <ol aria-label="本轮记录">{page.events.map(event => <li key={event.event_id} className="entry-history-row"
+      data-kind={event.kind} aria-details={event === shownAbove ? 'entry-latest-note' : undefined}>
       <div className="entry-history-meta">
         <span>{describe(event, category, unit)}</span>
         <span className="entry-history-date">{event.occurred_at_ms !== null ? clock.format(event.occurred_at_ms) : event.occurred_on ?? '日期未知'}</span>
       </div>
+      {event !== shownAbove && event.note_text !== null && <p className="entry-history-note">{event.note_text}</p>}
     </li>)}</ol>}
     {loading ? <p role="status" className="text-muted-foreground">正在读取本轮记录…</p>
       : error !== null ? <div className="flex flex-wrap items-center gap-2"><p role="alert">读取本轮记录失败：{error}</p>

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
 import { categories, CollectForm, type Category } from './collect';
 import { Button } from './components/ui/button';
+import { Icon } from './components/ui/icon';
 import { Dialog } from './dialog';
 import { WorkDialog, type Row, type CandidatePanel, type CompletedPass } from './work-dialog';
 import { Search } from './search';
@@ -24,10 +25,7 @@ function watchWidth(notify: () => void) {
   return () => narrowWindow.removeEventListener('change', notify);
 }
 type Page = keyof typeof pages;
-type Overlay = {manual: Category} | 'sources' | {workId: number; joined?: boolean; pass?: CompletedPass} | CandidatePanel;
-const paths = { book: 'M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15', screen: 'M3 5h18v13H3z M8 21h8', game: 'M7 8h10q3 0 4 8t-6-1H9q-7 7-6 1t4-8z M6 11v4m-2-2h4m7-2h1m2 3h1', search: 'M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0', statistics: 'M3 3v18h18 M7 17v-5m5 5V7m5 10V4', settings: 'M3 7h8m5 0h5M3 17h3m5 0h10 M16 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M11 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0'};
-function Icon({name}: {name: keyof typeof paths}) { return <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>; }
-
+type Overlay = {manual: Category; initialTitle?: string} | 'sources' | {workId: number; joined?: boolean; pass?: CompletedPass} | CandidatePanel;
 function App() {
   const [page, setPage] = useState<Page>('book');
   const [category, setCategory] = useState<Category>('book');
@@ -35,6 +33,8 @@ function App() {
   const [searchTerm, setSearchTerm] = useState('');
   const workspace = useRef<HTMLElement>(null);
   const scrollPositions = useRef<Partial<Record<Page, number>>>({});
+  const beforeFind = useRef<Partial<Record<Category, number>>>({});
+  const view = views[category] ?? initialView;
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -105,11 +105,13 @@ function App() {
   }, [page,inSettings]);
   useLayoutEffect(() => {
     workspace.current!.scrollTop = scrollPositions.current[page] ?? 0;
-  }, [page]);
-  const updateView = useCallback((view: ShelfView) => {
-    setViews(current => ({...current, [category]:view}));
-    workspace.current!.scrollTop = 0;
-  }, [category]);
+  }, [page,view]);
+  const updateView = useCallback((next: ShelfView) => {
+    if (next.filter !== view.filter) beforeFind.current[category] = 0;
+    else if (!view.keyword && next.keyword) beforeFind.current[category] = workspace.current!.scrollTop;
+    scrollPositions.current[category] = view.keyword && !next.keyword ? beforeFind.current[category] : 0;
+    setViews(current => ({...current, [category]:next}));
+  }, [category,view]);
   const searchElsewhere = useCallback((keyword: string) => navigate('search', keyword), [navigate]);
   const back = useCallback(() => {
     if (operation) return;
@@ -137,9 +139,9 @@ function App() {
   }, [inSettings, back, shelf, navigate, category]);
   const emptyShelf = !loading && !error && !rows.some(row => row.category === category);
   const collectActions = <div className="collect-actions">
-    {(!isAndroid || emptyShelf) && <Button variant={emptyShelf ? 'default' : 'outline'} onClick={() => navigate('search')}><Icon name="search"/>搜索并加入</Button>}
-    <Button variant={emptyShelf ? 'outline' : isAndroid ? 'default' : 'ghost'} aria-label="手动收藏" onClick={() => setOverlay({manual:category})}>
-      <span aria-hidden="true" className="add-mark"/><span>手动收藏</span>
+    {(!isAndroid || emptyShelf) && <Button onClick={() => navigate('search')}><Icon name="search"/>搜索并加入</Button>}
+    <Button variant={isAndroid && !emptyShelf ? 'default' : 'outline'} aria-label="手动收藏" onClick={() => setOverlay({manual:category})}>
+      <Icon name="plus"/><span>手动收藏</span>
     </Button>
   </div>;
   const categoryKeys = Object.keys(categories) as Category[];
@@ -179,6 +181,7 @@ function App() {
       {shelf && !emptyShelf && <div className="shelf-actions">{!isAndroid && collectActions}
         {!inSettings && <label className="layout-select" title="切换收藏布局">
           <span aria-hidden="true" className={preferences.layout.startsWith('grid') ? 'grid-symbol' : 'list-symbol'}/>
+          <span className="layout-name" aria-hidden="true">{layouts[preferences.layout]}</span>
           <select aria-label="收藏布局" value={preferences.layout} disabled={!settingsReady || savingLayout}
             onChange={event => void changeLayout(event.target.value as Layout)}>
             {Object.entries(layouts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -192,12 +195,12 @@ function App() {
       {shelf && layoutError && <p role="alert">{layoutError}</p>}
       {shelf && (!error || rows.length > 0) && (loading && !rows.length ? <p role="status">正在读取收藏…</p> :
         <Shelf rows={rows} category={category} layout={preferences.layout} openWork={openWork} emptyActions={emptyShelf && collectActions}
-          view={views[category] ?? initialView} updateView={updateView} searchElsewhere={searchElsewhere}/>)}
+          view={view} updateView={updateView} searchElsewhere={searchElsewhere}/>)}
       {page === 'search' && settingsError && <p role="alert">{settingsError} <Button onClick={readPreferences}>重试</Button></p>}
-      {page === 'search' && settingsReady && <Search back={sourceBack} initialKeyword={searchTerm} category={category} preferences={preferences} rows={rows} libraryReady={!loading && !error} openCandidate={setOverlay} openWork={openWork} reloadLibrary={refresh} manual={selected => setOverlay({manual:selected})} collected={async id => {setOverlay({workId:id, joined:true}); await refresh();}}/>}
+      {page === 'search' && settingsReady && <Search back={sourceBack} initialKeyword={searchTerm} category={category} preferences={preferences} rows={rows} libraryReady={!loading && !error} openCandidate={setOverlay} openWork={openWork} reloadLibrary={refresh} manual={(selected,initialTitle) => setOverlay({manual:selected,initialTitle})} collected={async id => {setOverlay({workId:id, joined:true}); await refresh();}}/>}
       {page === 'statistics' && <Statistics timeZone={preferences.timeZone} openWork={openWork} revision={revision.current}/>}
     </main>
-    {overlay && typeof overlay === 'object' && 'manual' in overlay && <Dialog title="手动收藏" close={close}><CollectForm initial={overlay.manual} cancel={close} saved={selected => {
+    {overlay && typeof overlay === 'object' && 'manual' in overlay && <Dialog title="手动收藏" close={close}><CollectForm initial={overlay.manual} initialTitle={overlay.initialTitle} cancel={close} saved={selected => {
       close(); navigate(selected);
       setViews(current => ({...current, [selected]:initialView}));
       scrollPositions.current[selected] = 0;

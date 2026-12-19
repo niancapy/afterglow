@@ -2,7 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
-import { revealDialogError } from './dialog';
+import { cancelEditor, revealDialogError } from './dialog';
+import { isAndroid } from './platform';
 
 export const fieldStyle = 'h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
@@ -36,7 +37,9 @@ function timeValue(data: FormData, name: string, now: number) {
   }
 }
 
-export function CollectForm({ initial, saved, cancel }: { initial: Category; saved: (category: Category) => void; cancel: () => void }) {
+export function CollectForm({ initial, initialTitle, saved, cancel }: {
+  initial: Category; initialTitle?: string; saved: (category: Category) => void; cancel: () => void;
+}) {
   const [category, setCategory] = useState(initial);
   const [state, setState] = useState('wanted');
   const [busy, setBusy] = useState(false);
@@ -62,7 +65,7 @@ export function CollectForm({ initial, saved, cancel }: { initial: Category; sav
   return <form className="collect-form" onSubmit={submit} aria-label="手动收藏" aria-busy={busy}
     data-draft={category !== initial || state !== 'wanted' ? '手动收藏' : undefined}>
     <fieldset disabled={busy} className="grid gap-4">
-      <label className="grid gap-1.5 text-sm font-medium">标题<Input data-autofocus data-draft="手动收藏" ref={title} required placeholder="输入作品名称" /></label>
+      <label className="grid gap-1.5 text-sm font-medium">标题<Input data-autofocus data-draft="手动收藏" ref={title} defaultValue={initialTitle} required placeholder="输入作品名称" /></label>
       <div className="grid grid-cols-2 gap-4"><label className="grid gap-1.5 text-sm font-medium">类别
         <select className={fieldStyle} value={category} onChange={event => setCategory(event.target.value as Category)}>
           {Object.entries(categories).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
@@ -73,6 +76,9 @@ export function CollectForm({ initial, saved, cancel }: { initial: Category; sav
       {state !== 'wanted' && <TimeField name="start" label="开始时间" />}
       {state === 'completed' && <TimeField name="finish" label="完成时间" />}
       {error && <p role="alert" ref={revealDialogError} className="text-sm text-destructive">{error}</p>}
-      <div className="dialog-actions flex gap-2"><Button>保存收藏</Button><Button type="button" variant="ghost" onClick={cancel}>取消</Button></div>
+      <div className="dialog-actions flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={isAndroid ? cancelEditor : cancel}>取消</Button>
+        <Button>保存收藏</Button>
+      </div>
     </fieldset></form>;
 }

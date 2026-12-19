@@ -65,12 +65,14 @@ export function CredentialHeading({pluginId, name, actions, disabled}: {pluginId
   const statusText = {loading:'正在读取凭据状态…', unknown:'凭据状态未知', missing:'未配置 Twitch 凭据', corrupt:'Twitch 凭据已损坏，无法使用', configured:'已配置 · 原凭据已隐藏'}[status];
   return <>
     {actions && (status === 'missing' || status === 'corrupt') && createPortal(<Button variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}><Gear/>{name} · {statusText} · 配置</Button>, actions)}
-    <div className="col-span-full flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+    <div className="credential-row">
       <span role="status" className={`text-sm ${status === 'missing' || status === 'corrupt' ? 'text-destructive' : 'text-muted-foreground'}`}>{status === 'configured' ? 'Twitch 凭据已配置' : statusText}</span>
-      <Button ref={gear} size="sm" variant="outline" aria-label={`${name} 配置凭据`} onClick={() => setOpen(true)}><Gear/>配置凭据</Button>
+      <Button ref={gear} size="sm" variant="outline" disabled={disabled} aria-label={`${name} 配置凭据`} onClick={() => setOpen(true)}><Gear/>配置凭据</Button>
     </div>
     {open && <Dialog title={`${name} 配置`} close={close} fallbackFocus={gear}>
-      <p className="mb-3" role="status" ref={statusRef} tabIndex={-1}>{statusText}</p>
+      <p className="mb-3" role="status" ref={statusRef} tabIndex={-1}>{busy ? '正在更新凭据…' : statusText}</p>
+      {error && <p role="alert">{error}</p>}
+      {feedback && <p className="mb-3" role="status">{feedback}</p>}
       {status === 'unknown' && <p role="alert">未能读取 Windows 凭据状态。 <Button variant="outline" onClick={() => {statusRef.current?.focus(); setStatus('loading'); setAttempt(previous => previous + 1);}} disabled={busy}>重试读取</Button></p>}
       <p className="text-sm">请填写同一个 Twitch 应用的 Client ID 和 Client Secret，供 {name} 查询游戏资料。</p>
       <details className="my-3 text-sm">
@@ -85,20 +87,18 @@ export function CredentialHeading({pluginId, name, actions, disabled}: {pluginId
           <li>将这两项分别填入下方对应字段，再保存凭据。</li>
         </ol>
       </details>
-      <fieldset className="grid gap-3" disabled={!canEdit || busy || confirmClear}>
+      <fieldset className="credential-fields grid gap-3" aria-busy={busy} disabled={!canEdit || busy || confirmClear}>
         <legend>Twitch 应用凭据</legend>
         <label>Twitch Client ID<Input type="password" autoComplete="off" maxLength={256} value={clientId} onChange={e => setClientId(e.target.value)}/></label>
         <label>Twitch Client Secret<Input type="password" autoComplete="new-password" maxLength={256} value={clientSecret} onChange={e => setClientSecret(e.target.value)}/></label>
         <div className="flex flex-wrap gap-2"><Button disabled={!clientId.trim() || !clientSecret.trim()} onClick={() => void update(false)}>{hasEntry ? '替换凭据' : '保存凭据'}</Button>
-          <Button ref={clearRef} variant="outline" disabled={!hasEntry} onClick={() => setConfirmClear(true)}>清除凭据</Button></div>
+          <Button ref={clearRef} variant="ghost" className="text-destructive" disabled={!hasEntry} onClick={() => setConfirmClear(true)}>清除凭据</Button></div>
       </fieldset>
       {confirmClear && <div role="group" aria-label="确认清除凭据" className="mt-3 grid gap-2">
         <p>清除后，需要重新填写 Twitch 凭据才能使用 {name}。</p>
-        <div className="flex gap-2"><Button ref={cancelRef} variant="outline" onClick={() => {returnToClear.current = true; setConfirmClear(false);}}>取消</Button>
-          <Button onClick={() => void update(true)}>确认清除</Button></div>
+        <div className="flex flex-wrap gap-2"><Button ref={cancelRef} variant="outline" onClick={() => {returnToClear.current = true; setConfirmClear(false);}}>取消</Button>
+          <Button variant="destructive" onClick={() => void update(true)}>确认清除</Button></div>
       </div>}
-      {feedback && <p role="status">{feedback}</p>}
-      {error && <p role="alert" className="text-destructive">{error}</p>}
     </Dialog>}
   </>;
 }

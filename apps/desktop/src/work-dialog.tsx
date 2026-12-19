@@ -3,13 +3,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { categoryTerms } from './collect';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
-import { Dialog, DiscardDialog, revealDialogError } from './dialog';
+import { cancelEditor, Dialog, DiscardDialog, revealDialogError } from './dialog';
 import { EntryInfo, EntryLayout, type EntryData } from './entry-layout';
 import { quantity } from './quantity';
 import { RoundHistory } from './round-history';
-import { ActionIcon, PositionEditor } from './entry-actions';
+import { PositionEditor } from './entry-actions';
+import { Icon } from './components/ui/icon';
 import { GameRecord, type GameData } from './game-record';
-import { isAndroid } from './platform';
 
 export type CompletedPass = {round_id: number; pass_number: number; day: string | null; unit: string | null};
 export function passLabel(value: number) { return `${'〇一二三四五六七八九十'[value] ?? value}刷`; }
@@ -102,8 +102,9 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkD
     } catch (reason) {setError(String(reason));} finally {setBusy(false);}
   }}>重新载入</Button></div>;
   const showControls = view === '我的记录' && !historic;
+  const editingGoal = editor === 'progress' && row.active && row.position_scaled === '0';
   const controls = <>{!editor && !confirm && failure}
-    <div className={row.game && row.active && !tracking ? 'entry-actions game-round-actions' : 'entry-actions'}>
+    <div className="entry-actions">
       {tracking ? <PositionEditor row={row} busy={busy} value={position ?? savedPosition}
         setValue={value => setPositionDraft(value === savedPosition ? undefined : {roundId:row.round_id, value})}
         save={position => void write('record_progress', {roundId:row.round_id,eventId:progressId.current,position})}/>
@@ -111,26 +112,27 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkD
         : row.outcome === 'open' ? <><Button disabled={busy} onClick={() => void shelfAction('resume')}>继续本轮</Button><Button variant="outline" disabled={busy} onClick={() => setConfirm('restart')}>重新开始</Button></>
         : <Button disabled={busy} onClick={() => row.archived ? void shelfAction('start_archived') : void write('start_round', {workId: row.work_id, previous: row.round_id, eventId: startId.current})}>
           {row.outcome === 'completed' ? '再刷一次' : `开始${verb}`}</Button>}
-      <Button variant="outline" aria-label="写感想" title="写感想" disabled={busy} onClick={() => openEditor('note')}><ActionIcon name="note"/><span>写感想</span></Button>
+      <Button className="entry-note-action" variant="secondary" aria-label="写感想" title="写感想" disabled={busy} onClick={() => openEditor('note')}><Icon name="note"/><span>写感想</span></Button>
     </div></>;
-  return <><EntryLayout entry={row} busy={busy} draft={tracking && position !== undefined && position !== savedPosition ? '累计进度' : undefined}
+  return <><EntryLayout entry={row} busy={busy} readingKey={`${view}-${historic?.round_id}-${revision}`}
+    draft={tracking && position !== undefined && position !== savedPosition ? '累计进度' : undefined}
     asset={row.cover_key ? {workId:row.work_id} : null} footer={showControls && controls} heading={<>{['我的记录','作品资料'].map(name =>
-    <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}
-    <Button className="entry-more" variant="ghost" size="icon" title="记录设置" aria-label="记录设置" aria-haspopup="dialog" disabled={busy} onClick={() => openEditor('more')}><ActionIcon name="more"/></Button></>}>
-    {view === '作品资料' ? <EntryInfo entry={row}/> : historic ? <div className="grid gap-4">
-      <p>{states[2]} · {passLabel(historic.pass_number)} · {historic.day ?? '日期未知'}</p>
-      <Button variant="outline" onClick={() => setSelected(undefined)}>查看当前状态</Button>
+    <button key={name} type="button" aria-pressed={view === name} disabled={busy} onClick={() => setView(name)}>{name}</button>)}
+    <Button className="entry-more" variant="ghost" size="icon" title="记录设置" aria-label="记录设置" aria-haspopup="dialog" disabled={busy} onClick={() => openEditor('more')}><Icon name="more"/></Button></>}>
+    {view === '作品资料' ? <EntryInfo entry={row}/> : historic ? <div className="entry-record">
+      <div className="entry-summary"><p>{states[2]} · {passLabel(historic.pass_number)} · {historic.day ?? '日期未知'}</p>
+        <Button variant="outline" onClick={() => setSelected(undefined)}>查看当前状态</Button></div>
       {gameRecord}
       <RoundHistory key={historic.round_id} category={row.category} workId={row.work_id} roundId={historic.round_id} unit={historic.unit} timeZone={timeZone}/>
     </div> : <div className="entry-record">
     <div className="entry-overview">
-    <p className="entry-muted"><span role={joined ? 'status' : undefined}>{joined && revision === 0 ? `已加入${collection} · ${label}` : label}</span>{row.archived && ' · 已归档'}{row.pass_number != null && ` · ${passLabel(row.pass_number)}`}</p>
+    <p className="entry-state"><span role={joined ? 'status' : undefined}>{joined && revision === 0 ? `已加入${collection} · ${label}` : label}</span>{row.archived && ' · 已归档'}{row.pass_number != null && ` · ${passLabel(row.pass_number)}`}</p>
     {gameRecord}
-    {row.unit && <div><p className="entry-position">{row.game ? '本轮进度' : '累计'} {quantity(row.position_scaled)}{row.target_scaled && ` / ${quantity(row.target_scaled)}`} {row.unit}</p>
-      {row.target_scaled && <progress className="entry-progress mt-2" aria-label="本轮进度" max={Number(row.target_scaled)} value={Number(row.position_scaled)}/>}</div>}</div>
-    <section><div className="flex flex-wrap items-baseline justify-between gap-2"><h3>最近感想</h3>{row.latest_note_at_ms != null && <time className="entry-muted">{new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeZone}).format(row.latest_note_at_ms)}</time>}</div>
-      <p className={`mt-2 whitespace-pre-wrap leading-relaxed${row.latest_note ? '' : ' entry-muted'}`}>{row.latest_note || '还没有写过感想。'}</p></section>
-    {row.round_id != null && <RoundHistory key={`${row.round_id}-${row.revision}`} category={row.category} workId={row.work_id} roundId={row.round_id} unit={row.unit} timeZone={timeZone}/>}
+    {row.unit && <div><p className="entry-position"><span>{row.game ? '本轮进度' : '累计'}</span> {quantity(row.position_scaled)}{row.target_scaled && <span> / {quantity(row.target_scaled)}</span>} <span>{row.unit}</span></p>
+      {row.target_scaled && <progress className="entry-progress" aria-label="本轮进度" aria-valuetext={`${quantity(row.position_scaled)} / ${quantity(row.target_scaled)} ${row.unit}`} max={Number(row.target_scaled)} value={Number(row.position_scaled)}/>}</div>}</div>
+    <section id="entry-latest-note"><div className="entry-summary"><h3>最近感想</h3>{row.latest_note_at_ms != null && <time className="entry-muted">{new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeZone}).format(row.latest_note_at_ms)}</time>}</div>
+      <p className={row.latest_note ? 'entry-note' : 'entry-muted'}>{row.latest_note || '还没有写过感想。'}</p></section>
+    {row.round_id != null && <RoundHistory key={`${row.round_id}-${row.revision}`} latest={row} category={row.category} workId={row.work_id} roundId={row.round_id} unit={row.unit} timeZone={timeZone}/>}
     </div>}
     {!showControls && !editor && !confirm && failure}
     </EntryLayout>
@@ -145,32 +147,33 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass}: {row: WorkD
     {confirm && <div className="grid gap-2"><p>{confirm === 'restart' ? '重新开始会中止当前轮，从零开始，保留原记录和刷数。' : `将剩余 ${quantity((BigInt(row.target_scaled!) - BigInt(row.position_scaled)).toString())} ${row.unit} 补足并完成本轮。`}</p>
       <div className="flex gap-2"><Button disabled={busy} onClick={() => void shelfAction({[confirm]:{position:row.position_scaled,target:row.target_scaled}})}>确认{confirm === 'restart' ? '重新开始' : '完成'}</Button>
       <Button variant="outline" disabled={busy} onClick={() => setConfirm(null)}>取消</Button></div></div>}
-    {editor === 'note' && <form onSubmit={note} className="grid gap-3"><textarea data-autofocus aria-label={`给《${row.title}》写感想`} className="w-full rounded-md border p-3" rows={5} required
+    {editor === 'note' && <form onSubmit={note} className="entry-note-editor grid gap-3" aria-busy={busy}><textarea data-autofocus aria-label={`给《${row.title}》写感想`} className="w-full rounded-md border p-3" rows={5} required
       value={text} disabled={busy} onChange={event => setText(event.target.value)} onKeyDown={event => {
         if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
           event.preventDefault();
           if (text.trim() && !busy && !event.repeat) event.currentTarget.form?.requestSubmit();
         }
-      }}/><div className="dialog-actions flex justify-end gap-2">
-        {isAndroid && <Button type="button" variant="outline" disabled={busy} onClick={closePanel}>取消</Button>}
-        <Button variant={isAndroid ? 'default' : 'outline'} aria-keyshortcuts="Control+Enter Meta+Enter" disabled={busy || !text.trim()}>保存感想</Button>
+      }}/>{failure}<div className="dialog-actions flex justify-end gap-2">
+        <Button type="button" variant="ghost" disabled={busy} onClick={closePanel}>取消</Button>
+        <Button aria-keyshortcuts="Control+Enter Meta+Enter" disabled={busy || !text.trim()}>保存感想</Button>
       </div></form>}
     {discard && <DiscardDialog draft="感想" keep={() => setDiscard(false)} discard={() => {
       setDiscard(false); setText(''); setError(''); setEditor(null);
     }}/>}
-    {editor === 'progress' && <>{row.game && <p className="entry-muted mb-3">单独记录本轮进度。设定总量后，达到目标会结束本轮。</p>}{row.active && row.position_scaled === '0' && <form key={row.round_id} aria-busy={busy} className="entry-goal flex flex-wrap items-end gap-2" onSubmit={event => {
+    {editor === 'progress' && <>{row.game && <p className="entry-muted mb-3">单独记录本轮进度。设定总量后，达到目标会结束本轮。</p>}{editingGoal && <form key={row.round_id} aria-busy={busy} className="entry-goal" onSubmit={event => {
       event.preventDefault(); const fields = new FormData(event.currentTarget);
       void write('set_initial_goal', { roundId: row.round_id, unit: fields.get('unit'), target: fields.get('target') || null });
-    }}><label className="text-sm">进度单位<Input data-draft="进度设置" required name="unit" defaultValue={row.unit ?? defaultUnit} /></label>
-      <label className="text-sm">总量<Input data-draft="进度设置" name="target" inputMode="decimal" placeholder="留空则持续记录" defaultValue={row.target_scaled ? quantity(row.target_scaled) : ''} /></label>
+    }}><label className="text-sm">进度单位<Input data-autofocus data-draft="进度设置" required disabled={busy} name="unit" defaultValue={row.unit ?? defaultUnit} /></label>
+      <label className="text-sm">总量<Input data-draft="进度设置" disabled={busy} name="target" inputMode="decimal" placeholder="留空则持续记录" defaultValue={row.target_scaled ? quantity(row.target_scaled) : ''} /></label>
+      {failure}
       <div className="dialog-actions flex justify-end gap-2">
-        {isAndroid && <Button type="button" variant="outline" disabled={busy} onClick={closePanel}>取消</Button>}
-        <Button disabled={busy} variant={isAndroid ? 'default' : 'outline'}>保存进度设置</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={cancelEditor}>取消</Button>
+        <Button disabled={busy}>保存进度设置</Button>
       </div></form>}
     {row.active && row.position_scaled !== '0' && <div className="flex gap-2">{(row.mode === 'off' ? [['继续本轮', 'continue'], ['重新开始', 'restart']] : [['关闭进度', 'disable']]).map(([title, action]) =>
       <Button key={action} variant="outline" disabled={busy} onClick={() => void write('change_progress', { roundId: row.round_id,
         choice: action === 'restart' ? { restart: restartId.current } : action })}>{title}</Button>)}</div>}</>}
-    {failure}
+    {editor !== 'note' && !editingGoal && failure}
     </Dialog>}</>;
 }
 

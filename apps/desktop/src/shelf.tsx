@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { Input } from './components/ui/input';
+import { Icon } from './components/ui/icon';
 import { Button } from './components/ui/button';
 import { categories, categoryTerms, type Category } from './collect';
 import { Cover } from './cover';
@@ -16,8 +17,8 @@ const ShelfCard = memo(function ShelfCard({row, pass, layout, openWork}: {
   row: Row; pass?: CompletedPass; layout: Layout; openWork: OpenWork;
 }) {
   const number = pass?.pass_number ?? row.pass_number;
-  return <li><button type="button" className="shelf-card" data-tone={row.work_id % 6} onClick={() => openWork(row.work_id, pass)}>
-    <Cover lazy category={row.category} title={row.title} asset={row.cover_key ? {workId:row.work_id} : null}/>
+  return <li><button type="button" className="shelf-card" onClick={() => openWork(row.work_id, pass)}>
+    <Cover lazy entry={row} asset={row.cover_key ? {workId:row.work_id} : null}/>
     <span className="shelf-caption"><strong>{row.title}</strong>
       {number != null && (number > 1 || pass) && <span className="pass-label">{passLabel(number)}</span>}
       {row.version_hint && <span className="shelf-version" title={row.version_hint}>{row.version_hint}</span>}
@@ -40,7 +41,7 @@ export const Shelf = memo(function Shelf({rows, category, layout, openWork, empt
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f' || event.isComposing || event.altKey || event.shiftKey) return;
       if (!input.current?.getClientRects().length || document.querySelector('dialog[open]')) return;
       event.preventDefault();
-      input.current.focus();
+      input.current.focus({preventScroll:true});
       input.current.select();
     }
     window.addEventListener('keydown', find);
@@ -94,10 +95,11 @@ export const Shelf = memo(function Shelf({rows, category, layout, openWork, empt
         </Button>)}
       </div>
       <div className="shelf-find">
-        <Input ref={input} aria-label="筛选本机收藏" aria-keyshortcuts="Control+f Meta+f" enterKeyHint="search" placeholder="标题、版本或最近感想"
+        <Icon name="search"/>
+        <Input ref={input} aria-label="筛选本机收藏" aria-keyshortcuts="Control+f Meta+f" enterKeyHint="search" placeholder="筛选标题、版本或感想"
           value={keyword} onChange={event => updateView({filter,keyword:event.target.value})} onKeyDown={event => {
             if (event.nativeEvent.isComposing) return;
-            if (event.key === 'Escape') clearKeyword();
+            if (event.key === 'Escape' && keyword) clearKeyword();
             if (event.key === 'Enter' && query) {
               event.preventDefault();
               event.currentTarget.closest('main')?.querySelector<HTMLButtonElement>('.shelf-card')?.click();
