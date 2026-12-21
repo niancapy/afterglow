@@ -1,10 +1,11 @@
 use super::*;
+use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::{
     Method,
     blocking::{Client, Response},
     header::{ETAG, HeaderMap, IF_MATCH, IF_NONE_MATCH},
 };
-use std::{io::Read, time::Duration};
+use std::{cell::RefCell, collections::BTreeSet, io::Read, time::Duration};
 
 pub(super) struct Objects<'a> {
     client: Client,
@@ -12,10 +13,13 @@ pub(super) struct Objects<'a> {
     folders: Vec<String>,
     target: &'a Target,
     secret: &'a str,
+    cache: Option<PathBuf>,
+    tags: RefCell<BTreeMap<String, String>>,
+    verified: RefCell<BTreeSet<String>>,
 }
 
 impl<'a> Objects<'a> {
-    pub fn new(target: &'a Target, secret: &'a str, proxy: Proxy) -> Result<Self> {
+    pub fn new(target: &'a Target, secret: &'a str, proxy: Proxy, cache: Option<&Path>) -> Result<Self> {
         let mut builder = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(60));
@@ -53,12 +57,24 @@ impl<'a> Objects<'a> {
             _ => return Err("后端类型错误".into()),
         };
         base.set_fragment(None);
+        let cache = cache.map(|path| path.with_extension("asset-tags"));
+        let mut tags = BTreeMap::new();
+        if let Some(path) = &cache {
+            match fs::read(path) {
+                Ok(bytes) => tags = serde_json::from_slice(&bytes).map_err(|_| "同步图片版本缓存损坏")?,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+                Err(_) => return Err("同步图片版本缓存不可读".into()),
+            }
+        }
         Ok(Self {
             client: builder.build().map_err(|_| "网络或代理初始化失败")?,
             base,
             folders: segments(prefix)?,
             target,
             secret,
+            cache,
+            tags: RefCell::new(tags),
+            verified: RefCell::default(),
         })
     }
 
@@ -126,6 +142,10 @@ impl<'a> Objects<'a> {
         if response.status().as_u16() == 404 {
             return Ok(None);
         }
+        Self::read_response(response, limit).map(Some)
+    }
+
+    fn read_response(response: Response, limit: usize) -> Result<(String, Vec<u8>)> {
         http_ok(&response)?;
         let etag = response
             .headers()
@@ -142,9 +162,40 @@ impl<'a> Objects<'a> {
             .read_to_end(&mut bytes)
             .map_err(|_| "下载中断")?;
         if bytes.len() > limit {
-            return Err("远端对象超过大小限制".into());
+            return Err(format!("远端对象超过预期读取上限 {limit} 字节"));
         }
-        Ok(Some((etag, bytes)))
+        Ok((etag, bytes))
+    }
+
+    fn save_tags(&self) -> Result<()> {
+        if let Some(path) = &self.cache {
+            write_record(path, &*self.tags.borrow())?;
+        }
+        Ok(())
+    }
+
+    fn read_asset(&self, name: &str, length: usize, local: Option<&String>) -> Result<Option<String>> {
+        let tag = local.and_then(|_| self.tags.borrow().get(name).cloned());
+        let condition = tag.as_deref().map(|value| ("new", value));
+        let file = format!("afterglow-asset-{name}");
+        let response = self.object(Method::GET, &file, condition, &[])?;
+        let content = match response.status().as_u16() {
+            404 => return Ok(None),
+            304 if tag.is_some() => {
+                let cached = local.unwrap();
+                let raw = wire::raw(name, cached)?;
+                if raw.len() != length { return Err("远端图片大小与清单不符".into()); }
+                cached.clone()
+            }
+            _ => {
+                let (tag, bytes) = Self::read_response(response, length)?;
+                wire::verify(name, &bytes, length)?;
+                self.tags.borrow_mut().insert(name.to_owned(), tag);
+                STANDARD.encode(bytes)
+            }
+        };
+        self.verified.borrow_mut().insert(name.to_owned());
+        Ok(Some(content))
     }
 }
 
@@ -205,7 +256,8 @@ impl Backend for Objects<'_> {
         result.and(cleanup)
     }
 
-    fn fetch(&self) -> Result<(Option<String>, Bundle)> {
+    fn fetch_with(&self, local: &Bundle) -> Result<(Option<String>, Bundle)> {
+        self.verified.borrow_mut().clear();
         let Some((version, head)) = self.read(HEAD, 64)? else {
             return Ok((None, Bundle::default()));
         };
@@ -219,11 +271,26 @@ impl Backend for Objects<'_> {
         if digest(&bytes) != hash {
             return Err("快照 SHA-256 不匹配".into());
         }
-        Ok((Some(version), decode(&bytes)?))
+        let local_assets = wire::assets(local)?;
+        let bundle = decode(&bytes, |name, length| {
+            self.read_asset(name, length, local_assets.get(name))?.ok_or_else(|| "远端快照缺少图片".into())
+        })?;
+        self.save_tags()?;
+        Ok((Some(version), bundle))
     }
 
     fn publish(&self, expected: Option<&str>, bundle: &Bundle) -> Result<String> {
         let bytes = encode(bundle)?;
+        for (name, content) in wire::assets(bundle)? {
+            if self.verified.borrow().contains(&name) { continue; }
+            let raw = wire::raw(&name, &content)?;
+            if self.read_asset(&name, raw.len(), Some(&content))?.is_some() { continue; }
+            let file = format!("afterglow-asset-{name}");
+            let response = self.object(Method::PUT, &file, Some(("new", "*")), &raw)?;
+            if response.status().as_u16() != 412 { http_ok(&response)?; }
+            self.read_asset(&name, raw.len(), None)?.ok_or("远端图片写入校验失败")?;
+        }
+        self.save_tags()?;
         let hash = digest(&bytes);
         let file = format!("afterglow-{hash}.json");
         let response = self.object(Method::PUT, &file, Some(("new", "*")), &bytes)?;

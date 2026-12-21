@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
-import type {SyncCommands, SyncResolution, SyncSettings, SyncSide, SyncStatus, SyncTarget, SyncWork} from '../src-tauri/src/sync/contract';
+import type {SyncCommands, SyncResolution, SyncSettings, SyncSide, SyncSize, SyncStatus, SyncTarget, SyncWork} from '../src-tauri/src/sync/contract';
 import {Button} from './components/ui/button';
 import {Input} from './components/ui/input';
 import {Dialog, revealDialogError} from './dialog';
@@ -153,6 +153,20 @@ export function SyncPanel({model,timeZone}: {model:Model; timeZone:string}) {
   return <SyncForm model={model} saved={model.settings} state={model.status} timeZone={timeZone}/>;
 }
 function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings; state:SyncStatus; timeZone:string}) {
+  const [size,setSize] = useState<SyncSize>();
+  const [sizeError,setSizeError] = useState('');
+  const [sizeRequest,retrySize] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setSize(undefined); setSizeError('');
+    command('get_sync_size', {}).then(result => {if (active) setSize(result);}, reason => {if (active) setSizeError(String(reason));});
+    return () => {active = false;};
+  }, [sizeRequest,state.lastSuccessMs,state.localApplied]);
+  const overLimit = size && (size.recordBytes > size.limitBytes || size.largestAssetBytes > size.limitBytes || size.assetBytes > size.totalAssetLimitBytes);
+  function bytes(value:number) {
+    if (value < 1024) return `${value} B`;
+    return value < 1024 * 1024 ? `${(value / 1024).toLocaleString('zh-CN',{maximumFractionDigits:2})} KiB` : `${(value / (1024 * 1024)).toLocaleString('zh-CN',{maximumFractionDigits:2})} MiB`;
+  }
   const [enabled,setEnabled] = useState(saved.enabled);
   const [kind,setKind] = useState<Kind>(saved.target?.kind ?? 'git');
   const [drafts,setDrafts] = useState({...defaults,...(saved.target && {[saved.target.kind]:saved.target})});
@@ -214,11 +228,14 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
   }
   return <div className="sync-settings"><section className="sync-overview">
     <label><input type="checkbox" role="switch" checked={enabled} disabled={locked} onChange={event => {setEnabled(event.target.checked); setNotice('');}}/>启用同步</label>
-    <Button disabled={locked || dirty || !saved.enabled || !saved.target || state.phase === 'preview'} onClick={() => void model.synchronize()}>{phase === 'running' ? '同步中…' : state.phase === 'error' ? '重试同步' : '立即同步'}</Button>
+    <Button disabled={locked || dirty || !size || overLimit || !saved.enabled || !saved.target || state.phase === 'preview'} onClick={() => void model.synchronize()}>{phase === 'running' ? '同步中…' : state.phase === 'error' ? '重试同步' : '立即同步'}</Button>
     <p><strong>{phases[phase]}</strong> · {summary(saved.target)}</p>
     <p className={hint}>最近成功：{state.lastSuccessMs === null ? '尚未同步' : date(state.lastSuccessMs,timeZone)}</p>
     {state.phase === 'success' && state.message && <p role="status">{state.message}</p>}
     {state.phase === 'error' && <p role="alert">{state.message || '同步未完成，请重试'}</p>}
+    {size ? <><p>记录清单 {bytes(size.recordBytes)} · 图片原件 {bytes(size.assetBytes)}（{size.assetCount} 个，最大 {bytes(size.largestAssetBytes)}）</p>
+      <p className={hint}>图片按内容哈希复用，记录清单和单张图片各限 {bytes(size.limitBytes)}，图片合计限 {bytes(size.totalAssetLimitBytes)}。</p>
+      {overLimit && <p role="alert">{size.recordBytes > size.limitBytes ? '记录清单' : size.largestAssetBytes > size.limitBytes ? '单张图片' : '图片原件合计'}已超过同步上限。请先导出备份，再检查个人库。</p>}</> : sizeError ? <p role="alert">同步大小读取失败：{sizeError} <Button onClick={() => retrySize(previous => previous+1)}>重新计算</Button></p> : <p role="status">正在计算本机同步大小…</p>}
     {dirty && <p className={hint}>保存配置后才能同步。</p>}</section>
     <form className="settings-block" onSubmit={event => {
       event.preventDefault();

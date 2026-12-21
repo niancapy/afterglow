@@ -112,6 +112,14 @@ fn validate_source_snapshot(work: &Record) -> Result<()> {
 }
 
 pub(super) fn encode(db: &Connection, id: i64, root: &Path) -> Result<Vec<u8>> {
+    encode_work(db, id, Some(root))
+}
+
+pub(super) fn encode_catalog(db: &Connection, id: i64) -> Result<Vec<u8>> {
+    encode_work(db, id, None)
+}
+
+fn encode_work(db: &Connection, id: i64, root: Option<&Path>) -> Result<Vec<u8>> {
     validate_history(db, id)?;
     let work = records(db, "works", "work_id", id)?.pop().ok_or("作品不存在")?;
     validate_source_snapshot(&work)?;
@@ -121,8 +129,14 @@ pub(super) fn encode(db: &Connection, id: i64, root: &Path) -> Result<Vec<u8>> {
     while let Some(row) = rows.next()? {
         let media_type: String = row.get(2)?;
         let bytes = row.get_ref(4)?.as_blob()?;
-        let file = asset_name(&media_type, bytes);
-        publish_asset(root, &file, bytes)?;
+        let file = match root {
+            Some(root) => {
+                let name = asset_name(&media_type, bytes);
+                publish_asset(root, &name, bytes)?;
+                name
+            }
+            None => std::str::from_utf8(bytes)?.to_owned(),
+        };
         assets.push(Asset {asset_key: row.get(0)?, role: row.get(1)?, media_type, source_url: row.get(3)?, file});
     }
     let game = if work["category"] == "game" {
@@ -269,24 +283,14 @@ fn decode_document(db: &mut Connection, id: i64, root: &Path, bytes: &[u8], meta
         return Err("来源快照引用的封面没有对应资源".into());
     }
     let tx = db.transaction()?;
-    insert_records(&tx, "works", id, vec![document.work])?;
-    insert_records(&tx, "rounds", id, document.rounds)?;
-    insert_records(&tx, "events", id, document.events)?;
-    if let Some(game) = document.game {
-        insert_records(&tx,"game_works",id,game.work.into_iter().collect())?;
-        insert_records(&tx,"game_rounds",id,game.rounds)?;
-        insert_records(&tx,"game_requests",id,game.requests)?;
-        insert_records(&tx,"game_events",id,game.events)?;
-    }
-    validate_history(&tx, id)?;
-    for asset in document.assets {
+    for asset in insert_history(&tx, id, document)? {
         let path = blob_path(root, &asset.file)?;
         if path.extension().and_then(|suffix| suffix.to_str()) != Some(extension(&asset.media_type)) {
             return Err(format!("assets/{}：扩展名与媒体类型不一致",asset.file).into());
         }
         let metadata = fs::metadata(&path).map_err(|error| format!("assets/{}：{error}",asset.file))?;
         if !metadata.is_file() || metadata.len() == 0 { return Err(format!("assets/{}：资源需要非空文件",asset.file).into()); }
-        let bytes = if metadata_only { vec![0] } else {
+        let bytes = if metadata_only { asset.file.as_bytes().to_vec() } else {
             let bytes = fs::read(path).map_err(|error| format!("assets/{}：{error}",asset.file))?;
             if asset_name(&asset.media_type, &bytes) != asset.file { return Err(format!("assets/{}：内容哈希不匹配",asset.file).into()); }
             bytes
@@ -294,6 +298,29 @@ fn decode_document(db: &mut Connection, id: i64, root: &Path, bytes: &[u8], meta
         tx.execute("INSERT INTO assets(work_id,asset_key,role,media_type,source_url,content) VALUES(?1,?2,?3,?4,?5,?6)",
             params![id,asset.asset_key,asset.role,asset.media_type,asset.source_url,bytes])?;
     }
+    tx.commit()?;
+    Ok(())
+}
+
+fn insert_history(db: &Connection, id: i64, document: Document) -> Result<Vec<Asset>> {
+    validate_source_snapshot(&document.work)?;
+    insert_records(db, "works", id, vec![document.work])?;
+    insert_records(db, "rounds", id, document.rounds)?;
+    insert_records(db, "events", id, document.events)?;
+    if let Some(game) = document.game {
+        insert_records(db,"game_works",id,game.work.into_iter().collect())?;
+        insert_records(db,"game_rounds",id,game.rounds)?;
+        insert_records(db,"game_requests",id,game.requests)?;
+        insert_records(db,"game_events",id,game.events)?;
+    }
+    validate_history(db, id)?;
+    Ok(document.assets)
+}
+
+pub(super) fn validate_merge_history(document: &Value) -> Result<()> {
+    let mut db = crate::prepare(Connection::open_in_memory()?)?;
+    let tx = db.transaction()?;
+    insert_history(&tx, 1, serde_json::from_value(document.clone())?)?;
     tx.commit()?;
     Ok(())
 }
@@ -394,7 +421,8 @@ mod tests {
         std::fs::write(root.join("assets").join(document["assets"][0]["file"].as_str().unwrap()), b"corrupt").unwrap();
         let mut catalog = crate::open(Path::new(":memory:")).unwrap();
         decode_catalog(&mut catalog,id,&root,&bytes).unwrap();
-        assert_eq!(catalog.query_row("SELECT asset_key,length(content) FROM assets WHERE work_id=?1",[id],|row| Ok((row.get::<_,String>(0)?,row.get::<_,i64>(1)?))).unwrap(), ("cover".to_string(),1));
+        let asset_file = document["assets"][0]["file"].as_str().unwrap();
+        assert_eq!(catalog.query_row("SELECT asset_key,length(content) FROM assets WHERE work_id=?1",[id],|row| Ok((row.get::<_,String>(0)?,row.get::<_,i64>(1)?))).unwrap(), ("cover".to_string(), asset_file.len() as i64));
         assert!(decode(&mut empty, id, &root, &bytes).is_err());
         assert_eq!(empty.query_row("SELECT count(*) FROM works", [], |row| row.get::<_,i64>(0)).unwrap(), 0);
         std::fs::remove_dir_all(root).unwrap();

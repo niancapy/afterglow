@@ -330,6 +330,7 @@ pub fn run() -> std::io::Result<()> {
             #[cfg(windows)] sync::save_sync_settings,
             #[cfg(windows)] sync::test_sync_connection,
             #[cfg(windows)] sync::get_sync_status,
+            #[cfg(windows)] sync::get_sync_size,
             #[cfg(windows)] sync::run_sync,
             #[cfg(windows)] sync::resolve_sync,
             statistics::get_statistics, settings::read_settings, settings::save_settings, settings::read_local_cover])

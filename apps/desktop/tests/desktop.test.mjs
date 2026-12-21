@@ -334,6 +334,7 @@ test('草稿凭据仅发送至输入时的接收方，切区后可查看慢速�
         if (cmd === 'read_settings') return {layout:'grid5',timeZone:'UTC',proxy:{mode:'system'}};
         if (cmd === 'get_sync_settings') return {enabled:true,hasSecret:false,target:{kind:'webdav',url:'https://original.example',username:'',path:'/books'}};
         if (cmd === 'get_sync_status') return {phase:'ready',lastSuccessMs:null,preview:null,message:null,conflicts:[]};
+         if (cmd === 'get_sync_size') return {recordBytes:1024,assetBytes:0,assetCount:0,largestAssetBytes:0,limitBytes:64*1024*1024,totalAssetLimitBytes:64*1024*1024};
         if (cmd === 'test_sync_connection') {window.probes.push(args); return null;}
         if (cmd === 'save_sync_settings') return new Promise((resolve,reject) => {window.rejectSave = () => reject('系统凭据库写入失败');});
       }};
@@ -382,6 +383,7 @@ test('同步设置从草稿探测到确认合并、过期重试和刷新', async
         if (cmd === 'read_settings') return {layout:'grid5',timeZone:'UTC',proxy:{mode:'system'}};
         if (cmd === 'get_sync_settings') return config;
         if (cmd === 'get_sync_status') return sessionStorage.recoverSync ? {...empty,phase:'error',message:'上次同步未完成，请重试'} : state;
+         if (cmd === 'get_sync_size') return {recordBytes:1024,assetBytes:0,assetCount:0,largestAssetBytes:0,limitBytes:64*1024*1024,totalAssetLimitBytes:64*1024*1024};
         if (cmd === 'test_sync_connection') {window.probe = args; return null;}
         if (cmd === 'save_sync_settings') {
           await new Promise(resolve => {window.finishSave = resolve;});

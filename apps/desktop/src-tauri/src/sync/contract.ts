@@ -4,6 +4,7 @@ export type SyncTarget =
   | { kind: 's3'; endpoint: string; region: string; bucket: string; prefix: string; accessKeyId: string; pathStyle: boolean };
 
 export type SyncSettings = { enabled: boolean; target: SyncTarget | null; hasSecret: boolean };
+export type SyncSize = {recordBytes:number; assetBytes:number; assetCount:number; largestAssetBytes:number; limitBytes:number; totalAssetLimitBytes:number};
 export type SyncSide = 'local' | 'remote';
 export type SyncResolution =
   | { action: 'select'; choices: Record<string, SyncSide> }
@@ -24,11 +25,12 @@ export type SyncStatus = {
   lastSuccessMs: number | null;
   message: string | null;
   preview: string | null;
-  conflicts: { key: string; local: SyncWork | null; remote: SyncWork | null }[];
+  conflicts: { key: string; label:string; localValue:string; remoteValue:string; local: SyncWork | null; remote: SyncWork | null }[];
 };
 
 export type SyncCommands = {
   get_sync_settings: [args: {}, result: SyncSettings];
+  get_sync_size: [args: {}, result: SyncSize];
   save_sync_settings: [args: { enabled: boolean; target: SyncTarget | null; secret?: string | null }, result: SyncSettings];
   test_sync_connection: [args: { target: SyncTarget; secret?: string | null }, result: null];
   get_sync_status: [args: {}, result: SyncStatus];

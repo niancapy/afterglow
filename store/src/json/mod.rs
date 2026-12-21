@@ -148,6 +148,9 @@ impl Library {
             return Err("library.json：无效库标识".into());
         }
         let mut result = Snapshot { db: crate::prepare(Connection::open_in_memory()?)?, issues: Vec::new(), revisions: BTreeMap::new(), manifest };
+        if only.is_none() {
+            result.db.execute_batch("CREATE INDEX events_by_round_order ON events(round_id,event_order)")?;
+        }
         if header.version != 1 { result.issues.push(format!("library.json：不支持库版本 {}，请使用兼容版本打开", header.version)); }
         let works = self.root.join("works");
         safe_path(&works)?;

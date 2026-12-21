@@ -1,5 +1,4 @@
 use super::*;
-use afterglow_store::json::sync::Side;
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     thread::{self, JoinHandle},
@@ -13,6 +12,7 @@ struct Mock {
     task: Option<JoinHandle<()>>,
     objects: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
     on_publish: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>,
+    image_bytes: Arc<Mutex<(usize, usize)>>,
 }
 impl Drop for Mock {
     fn drop(&mut self) {
@@ -32,6 +32,8 @@ impl Mock {
         let quit = stop.clone();
         let on_publish: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>> = Arc::default();
         let hook = on_publish.clone();
+        let image_bytes = Arc::new(Mutex::new((0, 0)));
+        let traffic = image_bytes.clone();
         let task = thread::spawn(move || {
             while !quit.load(Ordering::Acquire) {
                 let Some(mut request) = server.recv_timeout(Duration::from_millis(20)).unwrap() else {
@@ -47,6 +49,8 @@ impl Mock {
                         .map(|value| value.value.as_str())
                 };
                 let path = request.url().to_owned();
+                let image = path.contains("afterglow-asset-");
+                let sent = body.len();
                 let mut objects = storage.lock().unwrap();
                 let existing = objects.get(&path);
                 let tag = existing.map(|bytes| format!("\"{}\"", digest(bytes)));
@@ -91,6 +95,7 @@ impl Mock {
                     match request.method().as_str() {
                         "MKCOL" => code = 201,
                         "GET" => match existing {
+                            Some(_) if header("if-none-match").is_some() && header("if-none-match") == tag.as_deref() => code = 304,
                             Some(bytes) => data = bytes.clone(),
                             None => code = 404,
                         },
@@ -115,6 +120,11 @@ impl Mock {
                         _ => code = 400,
                     }
                 }
+                if image {
+                    let mut traffic = traffic.lock().unwrap();
+                    traffic.0 += sent;
+                    traffic.1 += data.len();
+                }
                 let mut response = Response::from_data(data).with_status_code(code);
                 if let Some(tag) = tag {
                     response.add_header(Header::from_bytes("ETag", tag).unwrap());
@@ -128,6 +138,7 @@ impl Mock {
             stop,
             task: Some(task),
             on_publish,
+            image_bytes,
         }
     }
     fn target(&self, s3: bool) -> Target {
@@ -198,6 +209,53 @@ fn signed_s3_reads_writes_and_rejects_unsafe_servers() {
     assert!(server.objects.lock().unwrap().is_empty());
 }
 
+#[test]
+fn webdav_and_s3_upgrade_legacy_then_transfer_zero_image_bytes_for_a_note() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    for s3 in [false, true] {
+        let server = Mock::new(s3, true);
+        let target = server.target(s3);
+        let device = tempfile::tempdir().unwrap();
+        let checkpoint = device.path().join("device.json");
+        let backend = || target.backend_with_cache("synthetic", Proxy::Direct, Some(&checkpoint)).unwrap();
+        let raw = b"old image";
+        let name = format!("{}.png", digest(raw));
+        let assets = [(name.clone(), STANDARD.encode(raw))].into();
+        let legacy = wire::from_parts(BTreeMap::new(), assets).unwrap();
+        let prefix = if s3 { "/bucket/prefix" } else { "/prefix" };
+        let image_path = format!("{prefix}/afterglow-asset-{name}");
+        let head_path = format!("{prefix}/{HEAD}");
+        let old = serde_json::to_vec(&(1, &legacy)).unwrap();
+        let hash = digest(&old);
+        let original = format!("{prefix}/afterglow-{hash}.json");
+        server.objects.lock().unwrap().extend([(head_path.clone(), hash.into_bytes()), (original.clone(), old.clone())]);
+        let first = backend();
+        let (revision, pulled) = first.fetch_with(&legacy).unwrap();
+        assert_eq!(legacy, pulled);
+        first.publish(revision.as_deref(), &legacy).unwrap();
+        assert_eq!(server.objects.lock().unwrap()[&original], old);
+        assert_eq!(server.objects.lock().unwrap()[&image_path], raw);
+        assert_eq!(server.image_bytes.lock().unwrap().0, raw.len());
+        *server.image_bytes.lock().unwrap() = (0, 0);
+        let next = wire::from_parts(
+            [("entry".into(), serde_json::json!({"note":"new"}))].into(),
+            wire::assets(&legacy).unwrap(),
+        ).unwrap();
+        let second = backend();
+        let (revision, pulled) = second.fetch_with(&next).unwrap();
+        assert_eq!(legacy, pulled);
+        second.publish(revision.as_deref(), &next).unwrap();
+        assert_eq!(*server.image_bytes.lock().unwrap(), (0, 0));
+        assert_eq!(backend().fetch().unwrap().1, next);
+        let committed = server.objects.lock().unwrap()[&head_path].clone();
+        server.objects.lock().unwrap().insert(image_path.clone(), b"bad image".to_vec());
+        assert!(backend().fetch_with(&next).unwrap_err().contains("SHA-256"));
+        server.objects.lock().unwrap().remove(&image_path);
+        assert!(backend().fetch_with(&next).unwrap_err().contains("缺少图片"));
+        assert_eq!(server.objects.lock().unwrap()[&head_path], committed);
+    }
+}
+
 fn git_target(dir: &Path) -> Target {
     Target::Git {
         url: dir.to_str().unwrap().into(),
@@ -229,6 +287,46 @@ fn git_bare_sync_roundtrip_and_racing_writers() {
         .unwrap();
     assert!(second.publish(version.as_deref(), &data).is_err());
     assert_eq!(second.fetch().unwrap().1, lib.export_sync().unwrap());
+}
+
+#[test]
+fn git_upgrades_inline_image_and_keeps_same_blob_after_new_note() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let remote = tempfile::tempdir().unwrap();
+    let repo = git2::Repository::init_bare(remote.path()).unwrap();
+    let target = git_target(remote.path());
+    let local = tempfile::tempdir().unwrap();
+    let checkpoint = local.path().join("device.json");
+    let backend = || target.backend_with_cache("", Proxy::Direct, Some(&checkpoint)).unwrap();
+    let raw = b"saved picture";
+    let name = format!("{}.png", digest(raw));
+    let original = wire::from_parts(BTreeMap::new(), [(name.clone(), STANDARD.encode(raw))].into()).unwrap();
+    let inline = serde_json::to_vec(&(1, &original)).unwrap();
+    let record_path = "personal/data/afterglow-v1.json";
+    let image_path = format!("personal/data/afterglow-asset-{name}");
+    let empty = repo.find_tree(repo.treebuilder(None).unwrap().write().unwrap()).unwrap();
+    let legacy_tree = git2::build::TreeUpdateBuilder::new().upsert(record_path, repo.blob(&inline).unwrap(), git2::FileMode::Blob).create_updated(&repo,&empty).unwrap();
+    let signature = git2::Signature::now("Test", "test@localhost.invalid").unwrap();
+    let old = repo.commit(Some("refs/heads/sync"), &signature,&signature,"legacy", &repo.find_tree(legacy_tree).unwrap(), &[]).unwrap();
+    let first = backend();
+    let (revision,pulled) = first.fetch().unwrap();
+    assert_eq!(original, pulled);
+    let first_version = first.publish(revision.as_deref(), &original).unwrap();
+    let next = wire::from_parts(
+        [("work".into(), serde_json::json!({"note":"new"}))].into(),
+        wire::assets(&original).unwrap(),
+    ).unwrap();
+    let second = backend();
+    let (revision, pulled) = second.fetch().unwrap();
+    assert_eq!(original,pulled);
+    let second_version = second.publish(revision.as_deref(), &next).unwrap();
+    let tree = |version:&str| repo.find_commit(git2::Oid::from_str(version).unwrap()).unwrap().tree().unwrap();
+    let image = |version:&str| tree(version).get_path(Path::new(&image_path)).unwrap().id();
+    assert_eq!(image(&first_version), image(&second_version));
+    assert_ne!(tree(&first_version).get_path(Path::new(record_path)).unwrap().id(), tree(&second_version).get_path(Path::new(record_path)).unwrap().id());
+    assert_eq!(repo.find_blob(image(&second_version)).unwrap().content(), raw);
+    assert_eq!(repo.find_blob(tree(&old.to_string()).get_path(Path::new(record_path)).unwrap().id()).unwrap().content(), inline);
+    assert_eq!(backend().fetch().unwrap().1, next);
 }
 fn book(library: &Library, id: &str) {
     library

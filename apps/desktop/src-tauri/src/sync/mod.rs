@@ -3,12 +3,12 @@ mod s3;
 #[cfg(test)]
 mod tests;
 mod webdav;
+mod wire;
 
 use crate::settings::{Proxy, SettingsFile};
-use crate::backup::{LIMIT, Resolution, decode, encode};
 use afterglow_store::json::{
     Library,
-    sync::{Bundle, Conflict},
+    sync::{Bundle, Conflict, Side},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -23,6 +23,7 @@ use std::{
 use tauri::{State, Url};
 
 type Result<T> = std::result::Result<T, String>;
+const LIMIT: usize = 64 * 1024 * 1024;
 const HEAD: &str = "afterglow-v1.head";
 fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -36,9 +37,14 @@ fn now() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64
 }
+use wire::{decode, encode};
 trait Backend {
     fn probe(&self) -> Result<()>;
-    fn fetch(&self) -> Result<(Option<String>, Bundle)>;
+    fn fetch_with(&self, local: &Bundle) -> Result<(Option<String>, Bundle)>;
+    #[cfg(test)]
+    fn fetch(&self) -> Result<(Option<String>, Bundle)> {
+        self.fetch_with(&Bundle::default())
+    }
     fn publish(&self, expected: Option<&str>, bundle: &Bundle) -> Result<String>;
 }
 
@@ -165,10 +171,13 @@ impl Target {
         digest(&serde_json::to_vec(self).expect("serializable target"))
     }
     fn backend<'a>(&'a self, secret: &'a str, proxy: Proxy) -> Result<Box<dyn Backend + 'a>> {
+        self.backend_with_cache(secret, proxy, None)
+    }
+    fn backend_with_cache<'a>(&'a self, secret: &'a str, proxy: Proxy, cache: Option<&Path>) -> Result<Box<dyn Backend + 'a>> {
         self.validate()?;
         Ok(match self {
-            Self::Git { .. } => Box::new(git::Git::new(self, secret, proxy)?),
-            _ => Box::new(webdav::Objects::new(self, secret, proxy)?),
+            Self::Git { .. } => Box::new(git::Git::new(self, secret, proxy, cache)?),
+            _ => Box::new(webdav::Objects::new(self, secret, proxy, cache)?),
         })
     }
 }
@@ -243,6 +252,13 @@ fn lock(file: &SettingsFile) -> Result<File> {
 #[tauri::command]
 pub(crate) fn get_sync_settings(file: State<SettingsFile>) -> Result<PublicSettings> {
     Ok(settings(&file)?.0.public())
+}
+#[tauri::command]
+pub(crate) async fn get_sync_size(library: State<'_, Library>) -> Result<wire::Size> {
+    let library = library.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        wire::measure(&library)
+    }).await.map_err(|_| "计算本机同步大小中断")?
 }
 #[tauri::command]
 pub(crate) fn save_sync_settings(
@@ -399,6 +415,13 @@ pub(crate) fn get_sync_status(file: State<SettingsFile>, runtime: State<Runtime>
     }
     Ok(state)
 }
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum Resolution {
+    Cancel,
+    All { side: Side },
+    Select { choices: BTreeMap<String, Side> },
+}
 
 fn persist(path: &Path, bytes: &[u8]) -> Result<()> {
     let save = || -> std::io::Result<()> {
@@ -436,10 +459,15 @@ fn synchronize_with_commit(
     let has_baseline = checkpoint.is_some();
     let last_success_ms = last_success(&path);
     let base = checkpoint.map(|value| value.base).unwrap_or_default();
+    if has_baseline {
+        library.validate_sync(&base).map_err(|_| "共同基线损坏，请先恢复备份")?;
+    }
+    wire::measure(library)?.check()?;
     let secret = saved.secret(target, None)?;
-    let backend = target.backend(&secret, proxy)?;
+    let backend = target.backend_with_cache(&secret, proxy, Some(&path))?;
+    let local = library.export_sync().map_err(|_| "本地收藏完整性检查失败")?;
     backend.probe()?;
-    let (revision, remote) = backend.fetch()?;
+    let (revision, remote) = backend.fetch_with(&local)?;
     let missing = revision
         .as_deref()
         .is_none_or(|version| version.starts_with("init:"));
@@ -449,7 +477,6 @@ fn synchronize_with_commit(
     library
         .validate_sync(&remote)
         .map_err(|_| "远端收藏或资源完整性检查失败")?;
-    let local = library.export_sync().map_err(|_| "本地收藏完整性检查失败")?;
     let pending_path = path.with_extension("pending");
     let interrupted = match fs::read(&pending_path) {
         Ok(bytes) => {
@@ -480,12 +507,24 @@ fn synchronize_with_commit(
             if expected.split_once('.').map(|(_, digest)| digest) != Some(token.as_str()) {
                 return Err("收藏或远端版本已改变，请重新预览".into());
             }
-            let Some(choices) = decision.choices(&conflicts)? else {
-                return Ok(Status {
-                    last_success_ms,
-                    ..Default::default()
-                });
+            let choices = match decision {
+                Resolution::All { side } => conflicts
+                    .iter()
+                    .map(|conflict| (conflict.key.clone(), side.clone()))
+                    .collect(),
+                Resolution::Select { choices } => choices,
+                Resolution::Cancel => {
+                    return Ok(Status {
+                        last_success_ms,
+                        ..Default::default()
+                    });
+                }
             };
+            if choices.len() != conflicts.len()
+                || conflicts.iter().any(|item| !choices.contains_key(&item.key))
+            {
+                return Err("请为每个冲突选择版本".into());
+            }
             merged = Bundle::merge_with_base(merge_base, &local, &remote, &choices)
                 .map_err(|_| "冲突选择无效")?
                 .0;
@@ -505,7 +544,7 @@ fn synchronize_with_commit(
                         remote.work_count()
                     )
                 } else {
-                    "请选择冲突作品版本".into()
+                    "请为冲突的记录或字段选择版本".into()
                 }),
             });
         }

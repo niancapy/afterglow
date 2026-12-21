@@ -4,6 +4,12 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+#[path = "backup.rs"]
+mod backup;
+#[path = "merge.rs"]
+mod merge;
+pub use backup::BackupPreview;
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Bundle {
@@ -12,8 +18,31 @@ pub struct Bundle {
     assets: BTreeMap<String, String>,
 }
 
+impl Bundle {
+    pub fn works(&self) -> &BTreeMap<String, Value> {
+        &self.works
+    }
+
+    pub fn assets(&self) -> &BTreeMap<String, String> {
+        &self.assets
+    }
+
+    pub fn from_parts(
+        mut works: BTreeMap<String, Value>,
+        assets: BTreeMap<String, String>,
+    ) -> Self {
+        for doc in works.values_mut() {
+            sort_game_rounds(doc);
+        }
+        Self { works, assets }
+    }
+}
+
 fn sort_game_rounds(doc: &mut Value) {
-    if let Some(rows) = doc.pointer_mut("/game/rounds").and_then(Value::as_array_mut) {
+    if let Some(rows) = doc
+        .pointer_mut("/game/rounds")
+        .and_then(Value::as_array_mut)
+    {
         rows.sort_by_key(|row| row["round_id"].as_i64());
     }
 }
@@ -36,38 +65,14 @@ pub enum Side {
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Conflict {
     pub key: String,
     pub local: Option<WorkSummary>,
     pub remote: Option<WorkSummary>,
-}
-
-#[derive(Default)]
-pub struct ImportPlan {
-    pub added: usize,
-    pub identical: usize,
-    pub updated: usize,
-    pub conflicts: Vec<Conflict>,
-    updates: BTreeMap<String, Value>,
-}
-
-impl ImportPlan {
-    pub fn merge(
-        self,
-        local: &Bundle,
-        mut incoming: Bundle,
-        mut choices: BTreeMap<String, Side>,
-    ) -> Result<Bundle> {
-        for (key, doc) in self.updates {
-            incoming.works.insert(key.clone(), doc);
-            choices.insert(key, Side::Remote);
-        }
-        let (result, conflicts) = Bundle::merge(&Bundle::default(), local, &incoming, &choices)?;
-        if !conflicts.is_empty() {
-            return Err("请为每个冲突选择版本".into());
-        }
-        Ok(result)
-    }
+    pub label: String,
+    pub local_value: String,
+    pub remote_value: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -121,7 +126,11 @@ fn remap(doc: &mut Value, work: i64, rounds: &BTreeMap<i64, i64>) -> Result<()> 
     ] {
         if let Some(rows) = doc.pointer_mut(path).and_then(Value::as_array_mut) {
             for row in rows {
-                for field in ["/round_id", "/replaced_round_id", "/payload_json/round/round_id"] {
+                for field in [
+                    "/round_id",
+                    "/replaced_round_id",
+                    "/payload_json/round/round_id",
+                ] {
                     if let Some(value) = row.pointer_mut(field).filter(|value| !value.is_null()) {
                         *value = (*rounds
                             .get(&value.as_i64().ok_or("轮次格式无效")?)
@@ -142,84 +151,10 @@ fn integer(row: &Value, field: &str) -> Result<i64> {
     row[field].as_i64().ok_or_else(|| "收藏编号无效".into())
 }
 
-fn merge_notes(base: &Value, left: &Value, right: &Value) -> Option<Value> {
-    let mut notes = BTreeMap::new();
-    for version in [left, right] {
-        let mut stripped = version.clone();
-        let events = stripped["events"].as_array_mut()?;
-        let previous = base["events"].as_array()?;
-        if !events.starts_with(previous) {
-            return None;
-        }
-        for mut event in events.split_off(previous.len()) {
-            if event["kind"] != "note" {
-                return None;
-            }
-            event.as_object_mut()?.remove("event_order");
-            let key = event["event_id"].as_str()?.to_owned();
-            if notes.insert(key, event.clone()).is_some_and(|old| old != event) {
-                return None;
-            }
-        }
-        if &stripped != base {
-            return None;
-        }
-    }
-    let mut merged = base.clone();
-    let events = merged["events"].as_array_mut()?;
-    let mut order = events
-        .last()
-        .and_then(|event| event["event_order"].as_i64())
-        .unwrap_or(0);
-    let mut additions: Vec<_> = notes.into_values().collect();
-    additions.sort_by_key(|event| event["submitted_at_ms"].as_i64());
-    for mut event in additions {
-        order = order.checked_add(1)?;
-        event["event_order"] = order.into();
-        events.push(event);
-    }
-    Some(merged)
-}
-
 impl Bundle {
     pub fn work_count(&self) -> usize {
         self.works.len()
     }
-
-    pub fn plan_import(&self, incoming: &Self) -> Result<ImportPlan> {
-        let mut plan = ImportPlan::default();
-        for (key, right) in &incoming.works {
-            let Some(left) = self.works.get(key) else {
-                plan.added += 1;
-                continue;
-            };
-            if left == right {
-                plan.identical += 1;
-                continue;
-            }
-            // 离线备份没有同步基线。只合并共同历史之后可以并存的感想。
-            let common = records(left, "events")?.iter().zip(records(right, "events")?)
-                .take_while(|(a, b)| a == b).count();
-            let mut base = left.clone();
-            base["events"].as_array_mut().unwrap().truncate(common);
-            if let Some(merged) = merge_notes(&base, left, right) {
-                if &merged == left {
-                    plan.identical += 1;
-                } else {
-                    plan.updated += 1;
-                }
-                plan.updates.insert(key.clone(), merged);
-            } else {
-                plan.conflicts.push(Conflict {
-                    key: key.clone(),
-                    local: Some(summary(left)?),
-                    remote: Some(summary(right)?),
-                });
-            }
-        }
-        Ok(plan)
-    }
-
     pub fn merge(
         base: &Self,
         local: &Self,
@@ -252,12 +187,8 @@ impl Bundle {
                 left
             } else if base.is_some() && left == before {
                 right
-            } else if let Some(notes) = before
-                .zip(left)
-                .zip(right)
-                .and_then(|((base, left), right)| merge_notes(base, left, right))
-            {
-                merged = notes;
+            } else if let Some((left, right)) = left.zip(right) {
+                merged = merge::work(key, before, left, right, choices, &mut conflicts)?;
                 Some(&merged)
             } else if let Some(side) = choices.get(key) {
                 match side {
@@ -269,6 +200,19 @@ impl Bundle {
                     key: key.clone(),
                     local: left.map(summary).transpose()?,
                     remote: right.map(summary).transpose()?,
+                    label: "收藏的删除与保留".into(),
+                    local_value: if left.is_some() {
+                        "保留收藏"
+                    } else {
+                        "删除收藏"
+                    }
+                    .into(),
+                    remote_value: if right.is_some() {
+                        "保留收藏"
+                    } else {
+                        "删除收藏"
+                    }
+                    .into(),
                 });
                 continue;
             };
@@ -289,6 +233,48 @@ impl Bundle {
     }
 }
 
+#[derive(Default)]
+pub struct ImportPlan {
+    pub added: usize,
+    pub identical: usize,
+    pub updated: usize,
+    pub conflicts: Vec<Conflict>,
+}
+
+impl ImportPlan {
+    pub fn merge(
+        self,
+        local: &Bundle,
+        incoming: Bundle,
+        choices: BTreeMap<String, Side>,
+    ) -> Result<Bundle> {
+        let (result, conflicts) = Bundle::merge(&Bundle::default(), local, &incoming, &choices)?;
+        if !conflicts.is_empty() {
+            return Err("请为每个冲突选择版本".into());
+        }
+        Ok(result)
+    }
+}
+
+impl Bundle {
+    pub fn plan_import(&self, incoming: &Self) -> Result<ImportPlan> {
+        let mut plan = ImportPlan::default();
+        let (merged, conflicts) = Self::merge(&Bundle::default(), self, incoming, &BTreeMap::new())?;
+        for (key, remote) in &incoming.works {
+            match self.works.get(key) {
+                None => plan.added += 1,
+                Some(local) if local == remote => plan.identical += 1,
+                Some(local) if !conflicts.iter().any(|item| item.key == *key)
+                    && merged.works.get(key) == Some(local) => plan.identical += 1,
+                Some(_) => plan.updated += 1,
+            }
+        }
+        plan.updated = plan.updated.saturating_sub(conflicts.len());
+        plan.conflicts = conflicts;
+        Ok(plan)
+    }
+}
+
 type Ids = BTreeMap<String, (i64, BTreeMap<String, i64>)>;
 
 fn start_ids(doc: &Value) -> Result<BTreeMap<String, i64>> {
@@ -305,29 +291,55 @@ fn start_ids(doc: &Value) -> Result<BTreeMap<String, i64>> {
 }
 
 impl Library {
+    pub fn sync_inventory(&self) -> Result<(BTreeMap<String, Value>, BTreeMap<String, usize>)> {
+        let _lock = self.lock()?;
+        let snapshot = self.load_with(None, codec::decode_catalog)?;
+        if !snapshot.issues.is_empty() {
+            return Err(snapshot.issues.join("\n").into());
+        }
+        let mut works = BTreeMap::new();
+        let mut assets = BTreeMap::new();
+        for id in ids(&snapshot.db)? {
+            let mut doc: Value = serde_json::from_slice(&codec::encode_catalog(&snapshot.db, id)?)?;
+            for asset in records(&doc, "assets")? {
+                let name = asset["file"].as_str().ok_or("资源名称无效")?;
+                if !assets.contains_key(name) {
+                    assets.insert(
+                        name.to_owned(),
+                        fs::metadata(blob_path(&self.root, name)?)?
+                            .len()
+                            .try_into()?,
+                    );
+                }
+            }
+            normalize_work(&mut doc)?;
+            works.insert(identity(&doc)?, doc);
+        }
+        Ok((works, assets))
+    }
+
     fn export_locked(&self) -> Result<(Bundle, Ids)> {
         let snapshot = self.load(None)?;
+        Self::export_snapshot(&snapshot, &self.root)
+    }
+
+    fn export_snapshot(snapshot: &Snapshot, root: &Path) -> Result<(Bundle, Ids)> {
         if !snapshot.issues.is_empty() {
-            return Err("个人库完整性检查失败".into());
+            return Err(snapshot.issues.join("\n").into());
         }
         let mut bundle = Bundle::default();
         let mut mapping = Ids::new();
         for id in ids(&snapshot.db)? {
-            let mut doc: Value = serde_json::from_slice(&codec::encode(&snapshot.db, id, &self.root)?)?;
+            let mut doc: Value = serde_json::from_slice(&codec::encode(&snapshot.db, id, root)?)?;
             let key = identity(&doc)?;
             mapping.insert(key.clone(), (id, start_ids(&doc)?));
-            let canonical = records(&doc, "rounds")?
-                .iter()
-                .map(|row| Ok((integer(row, "round_id")?, integer(row, "round_order")?)))
-                .collect::<Result<_>>()?;
-            remap(&mut doc, 1, &canonical)?;
-            sort_game_rounds(&mut doc);
+            normalize_work(&mut doc)?;
             bundle.works.insert(key, doc);
         }
         for name in codec::asset_names(&snapshot.db, None)? {
             bundle.assets.insert(
                 name.clone(),
-                STANDARD.encode(fs::read(blob_path(&self.root, &name)?)?),
+                STANDARD.encode(fs::read(blob_path(root, &name)?)?),
             );
         }
         Ok((bundle, mapping))
@@ -345,14 +357,13 @@ impl Library {
 
     fn library_id_locked(&self) -> Result<String> {
         let bytes = fs::read(self.root.join("library.json"))?;
-        Ok(
-            serde_json::from_slice::<Manifest>(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?
-                .library_id,
-        )
+        Ok(serde_json::from_slice::<Manifest>(
+            bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes),
+        )?
+        .library_id)
     }
 
     fn stage_sync(&self, bundle: &Bundle, mapping: &Ids) -> Result<tempfile::TempDir> {
-        // 快照按文件去重，内存库按引用保存 BLOB。只限制首份以外的额外开销。
         const REPEATED_ASSET_LIMIT: usize = 64 * 1024 * 1024;
         let mut references = BTreeMap::new();
         for doc in bundle.works.values() {
@@ -371,7 +382,9 @@ impl Library {
         for (name, data) in &bundle.assets {
             let count = references.remove(name.as_str()).ok_or("存在未引用资源")?;
             let bytes = STANDARD.decode(data)?;
-            remaining = bytes.len().checked_mul(count - 1)
+            remaining = bytes
+                .len()
+                .checked_mul(count - 1)
                 .and_then(|extra| remaining.checked_sub(extra))
                 .ok_or("快照中重复引用的资源额外占用超过 64 MiB")?;
             if name.split('.').next() != Some(&digest(&bytes)) {
@@ -429,25 +442,30 @@ impl Library {
     }
 
     pub fn apply_sync(&self, expected: &Bundle, next: &Bundle) -> Result<ApplyOutcome> {
-        self.apply_checked(None, expected, next)
+        let _lock = self.lock()?;
+        self.apply_locked(expected, next, || Ok(()))
     }
 
     pub fn apply_import(&self, id: &str, expected: &Bundle, next: &Bundle) -> Result<ApplyOutcome> {
-        self.apply_checked(Some(id), expected, next)
+        let _lock = self.lock()?;
+        if id != self.library_id_locked()? {
+            return Err("个人库已切换，请重新选择备份".into());
+        }
+        self.apply_locked(expected, next, || Ok(()))
     }
 
-    fn apply_checked(&self, id: Option<&str>, expected: &Bundle, next: &Bundle) -> Result<ApplyOutcome> {
-        let _lock = self.lock()?;
-        if let Some(id) = id {
-            if id != self.library_id_locked()? {
-                return Err("个人库已切换，请重新选择备份".into());
-            }
-        }
+    fn apply_locked(
+        &self,
+        expected: &Bundle,
+        next: &Bundle,
+        recheck: impl FnOnce() -> Result<()>,
+    ) -> Result<ApplyOutcome> {
         let (current, mapping) = self.export_locked()?;
         if &current != expected {
             return Err(CONFLICT.into());
         }
         if expected == next {
+            recheck()?;
             return Ok(ApplyOutcome::Complete);
         }
         let stage = self.stage_sync(next, &mapping)?;
@@ -475,6 +493,7 @@ impl Library {
             original: works_digest(&self.root.join("works"))?,
             expected: works_digest(&stage.path().join("works"))?,
         };
+        recheck()?;
         atomic_write(&pending, &serde_json::to_vec(&record)?)?;
         durable_move(&pending, &journal)?;
         let works = self.root.join("works");
@@ -503,6 +522,16 @@ pub enum ApplyOutcome {
     NeedsRecovery,
 }
 
+fn normalize_work(doc: &mut Value) -> Result<()> {
+    let canonical = records(doc, "rounds")?
+        .iter()
+        .map(|row| Ok((integer(row, "round_id")?, integer(row, "round_order")?)))
+        .collect::<Result<_>>()?;
+    remap(doc, 1, &canonical)?;
+    sort_game_rounds(doc);
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 struct SwitchJournal {
     stage: String,
@@ -521,7 +550,10 @@ fn works_digest(directory: &Path) -> Result<String> {
             return Err("作品目录包含未知条目".into());
         }
         files.insert(
-            entry.file_name().into_string().map_err(|_| "作品文件名无效")?,
+            entry
+                .file_name()
+                .into_string()
+                .map_err(|_| "作品文件名无效")?,
             digest(&fs::read(path)?),
         );
     }
@@ -532,8 +564,20 @@ fn works_digest(directory: &Path) -> Result<String> {
 fn durable_move(from: &Path, to: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
-    let wide = |path: &Path| path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
-    if unsafe { MoveFileExW(wide(from).as_ptr(), wide(to).as_ptr(), MOVEFILE_WRITE_THROUGH) } == 0 {
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>()
+    };
+    if unsafe {
+        MoveFileExW(
+            wide(from).as_ptr(),
+            wide(to).as_ptr(),
+            MOVEFILE_WRITE_THROUGH,
+        )
+    } == 0
+    {
         return Err(io::Error::last_os_error());
     }
     Ok(())
@@ -563,7 +607,9 @@ pub(super) fn recover(root: &Path) -> Result<()> {
         .map_or(token.as_str(), |record| record.stage.as_str());
     if !token
         .strip_prefix(".afterglow-sync-")
-        .is_some_and(|suffix| !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+        .is_some_and(|suffix| {
+            !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
     {
         return Err("同步恢复日志无效".into());
     }
@@ -586,7 +632,8 @@ pub(super) fn recover(root: &Path) -> Result<()> {
         durable_move(&previous, &works)?;
     } else if previous.try_exists()? {
         if staged.try_exists()?
-            || record.as_ref().map(|record| record.expected.as_str()) != Some(works_digest(&works)?.as_str())
+            || record.as_ref().map(|record| record.expected.as_str())
+                != Some(works_digest(&works)?.as_str())
         {
             return Err("恢复时作品目录与预期不符，已保留日志与备份，请核对后恢复".into());
         }
