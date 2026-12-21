@@ -332,7 +332,7 @@ test('草稿凭据仅发送至输入时的接收方，切区后可查看慢速�
       window.__TAURI_INTERNALS__ = {invoke:async (cmd,args) => {
         if (cmd === 'list_library') return {rows:[],issues:[]};
         if (cmd === 'read_settings') return {layout:'grid5',timeZone:'UTC',proxy:{mode:'system'}};
-        if (cmd === 'get_sync_settings') return {enabled:true,hasSecret:false,target:{kind:'webdav',url:'https://original.example',username:'',path:'/books'}};
+        if (cmd === 'get_sync_settings') return {enabled:true,hasSecret:false,encrypted:false,target:{kind:'webdav',url:'https://original.example',username:'',path:'/books'}};
         if (cmd === 'get_sync_status') return {phase:'ready',lastSuccessMs:null,preview:null,message:null,conflicts:[]};
          if (cmd === 'get_sync_size') return {recordBytes:1024,assetBytes:0,assetCount:0,largestAssetBytes:0,limitBytes:64*1024*1024,totalAssetLimitBytes:64*1024*1024};
         if (cmd === 'test_sync_connection') {window.probes.push(args); return null;}
@@ -376,7 +376,7 @@ test('同步设置从草稿探测到确认合并、过期重试和刷新', async
     await page.addInitScript(() => {
       const empty = {message:null,lastSuccessMs:null,conflicts:[],preview:null};
       let state = {...empty,phase:'disabled'};
-      let config = {enabled:false,target:null,hasSecret:false};
+      let config = {enabled:false,target:null,hasSecret:false,encrypted:false};
       window.reads = 0;
       window.__TAURI_INTERNALS__ = {invoke:async (cmd,args) => {
         if (cmd === 'list_library') {window.reads++; return {rows:[],issues:[]};}
@@ -387,7 +387,7 @@ test('同步设置从草稿探测到确认合并、过期重试和刷新', async
         if (cmd === 'test_sync_connection') {window.probe = args; return null;}
         if (cmd === 'save_sync_settings') {
           await new Promise(resolve => {window.finishSave = resolve;});
-          config = {enabled:args.enabled,target:args.target,hasSecret:!!args.secret};
+          config = {enabled:args.enabled,target:args.target,hasSecret:!!args.secret,encrypted:args.encrypted};
           state = {...empty,phase:args.enabled ? 'ready':'disabled'}; return config;
         }
         if (cmd === 'run_sync') {
@@ -421,6 +421,8 @@ test('同步设置从草稿探测到确认合并、过期重试和刷新', async
     await page.getByLabel('存储桶').fill('my-library'); await page.getByLabel('Access Key ID',{exact:true}).fill('fixture-id');
     await page.getByLabel('Secret Access Key').fill('fixture-secret');
     await page.getByLabel(/Path Style/).check();
+    await page.getByLabel('使用数据加密').check();
+    await page.getByLabel('数据加密口令').fill('sync-passphrase');
     await button('显示新凭据').click(); assert.equal(await button('隐藏新凭据').getAttribute('aria-pressed'),'true');
     await button('测试连接').click(); await page.getByText(/连接成功 ·/).waitFor();
     assert.deepEqual(await page.evaluate(() => window.probe),{target:{kind:'s3',endpoint:'https://s3.example',region:'auto',bucket:'my-library',prefix:'afterglow/',accessKeyId:'fixture-id',pathStyle:true},secret:'fixture-secret'});
@@ -431,7 +433,9 @@ test('同步设置从草稿探测到确认合并、过期重试和刷新', async
     assert.equal(await page.getByLabel('存储桶').inputValue(),'my-library');
     assert.ok(await page.getByRole('switch').isChecked());
     assert.equal(await page.getByPlaceholder(/已保存凭据/).inputValue(),'');
-    await page.getByLabel('存储桶').fill('other-bucket'); await page.getByText(/目标已变更/).waitFor();
+    assert.ok(await page.getByLabel('使用数据加密').isChecked());
+    assert.equal(await page.getByLabel('数据加密口令').inputValue(),'');
+    await page.getByLabel('存储桶').fill('other-bucket'); await page.getByText('目标已变更，请重新输入数据加密口令。').waitFor();
     assert.ok(await button('立即同步').isDisabled());
     await page.keyboard.press('Escape');
     const indicator = button('同步设置：已就绪');
@@ -798,7 +802,7 @@ test('侧栏折叠后悬停半秒提示全名，标题栏控制当前窗口', as
         if (command === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai'};
         if (command === 'list_library') return {rows:[],issues:[]};
         if (command === 'plugin:window|is_maximized') return maximized;
-        if (command === 'get_sync_settings') return {enabled:false,target:null,hasSecret:false};
+        if (command === 'get_sync_settings') return {enabled:false,target:null,hasSecret:false,encrypted:false};
         if (command === 'get_sync_status') return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
         window.actions.push(command);
         if (command === 'plugin:window|toggle_maximize') { maximized = !maximized; window.dispatchEvent(new Event('resize')); }

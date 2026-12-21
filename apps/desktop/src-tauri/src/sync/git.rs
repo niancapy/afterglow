@@ -1,5 +1,4 @@
 use super::*;
-use base64::{Engine, engine::general_purpose::STANDARD};
 use git2::{
     Cred, Direction, FetchOptions, Oid, ProxyOptions, PushOptions, RemoteCallbacks, RemoteRedirect,
     Repository, build::TreeUpdateBuilder,
@@ -13,9 +12,11 @@ pub(super) struct Git<'a> {
     url: String,
     username: &'a str,
     secret: &'a str,
+    encryption: Option<&'a str>,
     reference: String,
     file: String,
     proxy: Proxy,
+    needs_migration: Cell<bool>,
 }
 
 fn git_error(error: git2::Error) -> String {
@@ -28,7 +29,13 @@ fn git_error(error: git2::Error) -> String {
 }
 
 impl<'a> Git<'a> {
-    pub fn new(target: &'a Target, secret: &'a str, proxy: Proxy, cache: Option<&Path>) -> Result<Self> {
+    pub fn new(
+        target: &'a Target,
+        secret: &'a str,
+        encryption: Option<&'a str>,
+        proxy: Proxy,
+        cache: Option<&Path>,
+    ) -> Result<Self> {
         let Target::Git {
             url,
             branch,
@@ -56,9 +63,11 @@ impl<'a> Git<'a> {
             url: crate::user_path(url)?.into_os_string().into_string().map_err(|_| "仓库路径无效")?,
             username,
             secret,
+            encryption,
             reference: format!("refs/heads/{branch}"),
             file,
             proxy,
+            needs_migration: Cell::new(false),
         })
     }
     fn callbacks(&self) -> RemoteCallbacks<'_> {
@@ -112,6 +121,7 @@ impl Backend for Git<'_> {
         self.version().map(|_| ())
     }
     fn fetch_with(&self, _: &Bundle) -> Result<(Option<String>, Bundle)> {
+        self.needs_migration.set(false);
         let Some(oid) = self.version()? else {
             return Ok((None, Bundle::default()));
         };
@@ -146,21 +156,29 @@ impl Backend for Git<'_> {
             Err(error) => return Err(git_error(error)),
         };
         let store = self.repo.odb().map_err(git_error)?;
-        if store.read_header(entry.id()).map_err(git_error)?.0 > LIMIT {
+        if store.read_header(entry.id()).map_err(git_error)?.0 > wire::MANIFEST_LIMIT {
             return Err("远端记录清单或旧版快照超过 64 MiB".into());
         }
         let blob = self.repo.find_blob(entry.id()).map_err(git_error)?;
+        self.needs_migration
+            .set(self.encryption.is_some() && !wire::encrypted(blob.content()));
         let bundle = decode(blob.content(), |name, length| {
             let path = Path::new(&self.file).with_file_name(format!("afterglow-asset-{name}"));
             let entry = tree.get_path(&path).map_err(|_| "远端快照缺少图片")?;
-            if store.read_header(entry.id()).map_err(git_error)?.0 != length {
-                return Err("远端图片大小与清单不符".into());
-            }
             let blob = self.repo.find_blob(entry.id()).map_err(git_error)?;
-            wire::verify(name, blob.content(), length)?;
-            Ok(STANDARD.encode(blob.content()))
-        })?;
+            let bytes = blob.content();
+            if self.encryption.is_some() && !wire::encrypted(bytes) {
+                self.needs_migration.set(true);
+            }
+            if bytes.len() > wire::asset_limit(length, self.encryption.is_some()) {
+                return Err("远端图片超过预期大小".into());
+            }
+            wire::decode_asset(name, bytes, length, self.encryption)
+        }, self.encryption)?;
         Ok((Some(oid.to_string()), bundle))
+    }
+    fn needs_migration(&self) -> bool {
+        self.needs_migration.get()
     }
     fn publish(&self, expected: Option<&str>, bundle: &Bundle) -> Result<String> {
         let old = expected
@@ -186,19 +204,28 @@ impl Backend for Git<'_> {
                 )
                 .map_err(git_error)?,
         };
-        let blob = self.repo.blob(&encode(bundle)?).map_err(git_error)?;
+        let blob = self.repo.blob(&encode(bundle, self.encryption)?).map_err(git_error)?;
         let mut updates = TreeUpdateBuilder::new();
         updates.upsert(self.file.as_str(), blob, git2::FileMode::Blob);
         for (name, content) in wire::assets(bundle)? {
-            let raw = wire::raw(&name, &content)?;
+            let plain = wire::raw(&name, &content)?;
+            let raw = wire::raw_encrypted(&name, &content, self.encryption)?;
             let path = Path::new(&self.file).with_file_name(format!("afterglow-asset-{name}"));
-            let id = self.repo.blob(&raw).map_err(git_error)?;
             match tree.get_path(&path) {
-                Ok(entry) if entry.id() == id => continue,
-                Ok(_) => return Err("远端已有同名但内容不同的图片".into()),
+                Ok(entry) => {
+                    let existing_blob = self.repo.find_blob(entry.id()).map_err(git_error)?;
+                    let existing = existing_blob.content();
+                    if wire::decode_asset(&name, existing, plain.len(), self.encryption)? != content {
+                        return Err("远端已有同名但内容不同的图片".into());
+                    }
+                    if self.encryption.is_none() || wire::encrypted(existing) {
+                        continue;
+                    }
+                }
                 Err(error) if error.code() == git2::ErrorCode::NotFound => (),
                 Err(error) => return Err(git_error(error)),
             }
+            let id = self.repo.blob(&raw).map_err(git_error)?;
             updates.upsert(path, id, git2::FileMode::Blob);
         }
         let updated = updates

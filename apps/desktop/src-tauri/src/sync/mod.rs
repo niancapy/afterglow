@@ -41,6 +41,7 @@ use wire::{decode, encode};
 trait Backend {
     fn probe(&self) -> Result<()>;
     fn fetch_with(&self, local: &Bundle) -> Result<(Option<String>, Bundle)>;
+    fn needs_migration(&self) -> bool { false }
     #[cfg(test)]
     fn fetch(&self) -> Result<(Option<String>, Bundle)> {
         self.fetch_with(&Bundle::default())
@@ -174,10 +175,19 @@ impl Target {
         self.backend_with_cache(secret, proxy, None)
     }
     fn backend_with_cache<'a>(&'a self, secret: &'a str, proxy: Proxy, cache: Option<&Path>) -> Result<Box<dyn Backend + 'a>> {
+        self.backend_with_encryption(secret, None, proxy, cache)
+    }
+    fn backend_with_encryption<'a>(
+        &'a self,
+        secret: &'a str,
+        encryption: Option<&'a str>,
+        proxy: Proxy,
+        cache: Option<&Path>,
+    ) -> Result<Box<dyn Backend + 'a>> {
         self.validate()?;
         Ok(match self {
-            Self::Git { .. } => Box::new(git::Git::new(self, secret, proxy, cache)?),
-            _ => Box::new(webdav::Objects::new(self, secret, proxy, cache)?),
+            Self::Git { .. } => Box::new(git::Git::new(self, secret, encryption, proxy, cache)?),
+            _ => Box::new(webdav::Objects::new(self, secret, encryption, proxy, cache)?),
         })
     }
 }
@@ -187,22 +197,52 @@ impl Target {
 pub(crate) struct Saved {
     enabled: bool,
     target: Option<Target>,
+    #[serde(default)]
+    encrypted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     credential: Option<String>,
 }
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Vault {
+    #[serde(default)]
+    remote: Option<String>,
+    #[serde(default)]
+    encryption: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PublicSettings {
     enabled: bool,
     target: Option<Target>,
     has_secret: bool,
+    encrypted: bool,
 }
 impl Saved {
-    fn public(self) -> PublicSettings {
+    fn vault(&self) -> Result<Vault> {
+        let value = self
+            .entry()?
+            .get_password()
+            .map_err(|_| "系统凭据不可用，请重新输入".to_owned())?;
+        Ok(match serde_json::from_str(&value) {
+            Ok(vault) => vault,
+            Err(_) => Vault {
+                remote: Some(value),
+                encryption: None,
+            },
+        })
+    }
+    fn public(&self) -> PublicSettings {
         PublicSettings {
             enabled: self.enabled,
-            target: self.target,
-            has_secret: self.credential.is_some(),
+            target: self.target.clone(),
+            has_secret: self
+                .credential
+                .as_deref()
+                .is_some_and(|_| self.vault().ok().and_then(|vault| vault.remote).is_some()),
+            encrypted: self.encrypted,
         }
     }
     fn entry(&self) -> Result<keyring::Entry> {
@@ -217,7 +257,7 @@ impl Saved {
         )
         .map_err(|_| "无法访问系统凭据库".into())
     }
-    fn secret(&self, target: &Target, draft: Option<&str>) -> Result<String> {
+    fn remote_secret(&self, target: &Target, draft: Option<&str>) -> Result<String> {
         if !target.needs_secret() {
             return Ok(String::new());
         }
@@ -227,9 +267,23 @@ impl Saved {
         if self.target.as_ref() != Some(target) {
             return Err("新目标需要重新输入凭据".into());
         }
-        self.entry()?
-            .get_password()
-            .map_err(|_| "系统凭据不可用，请重新输入".into())
+        self.vault()?
+            .remote
+            .ok_or_else(|| "系统凭据中没有远端访问凭据，请重新输入".into())
+    }
+    fn encryption_secret(&self, target: &Target, draft: Option<&str>) -> Result<String> {
+        if let Some(secret) = draft.filter(|value| !value.is_empty()) {
+            return Ok(secret.to_owned());
+        }
+        if !self.encrypted {
+            return Err("请输入数据加密口令".into());
+        }
+        if self.target.as_ref() != Some(target) {
+            return Err("新目标需要重新输入数据加密口令".into());
+        }
+        self.vault()?
+            .encryption
+            .ok_or_else(|| "系统凭据中没有数据加密口令，请重新输入".into())
     }
 }
 
@@ -254,10 +308,21 @@ pub(crate) fn get_sync_settings(file: State<SettingsFile>) -> Result<PublicSetti
     Ok(settings(&file)?.0.public())
 }
 #[tauri::command]
-pub(crate) async fn get_sync_size(library: State<'_, Library>) -> Result<wire::Size> {
+pub(crate) async fn get_sync_size(
+    file: State<'_, SettingsFile>,
+    library: State<'_, Library>,
+) -> Result<wire::Size> {
+    let file = file.inner().clone();
     let library = library.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        wire::measure(&library)
+        let (saved, _) = settings(&file)?;
+        let encryption = saved
+            .target
+            .as_ref()
+            .filter(|_| saved.encrypted)
+            .map(|target| saved.encryption_secret(target, None))
+            .transpose()?;
+        wire::measure(&library, encryption.as_deref())
     }).await.map_err(|_| "计算本机同步大小中断")?
 }
 #[tauri::command]
@@ -266,30 +331,49 @@ pub(crate) fn save_sync_settings(
     runtime: State<Runtime>,
     enabled: bool,
     target: Option<Target>,
+    encrypted: Option<bool>,
     secret: Option<String>,
+    encryption_passphrase: Option<String>,
 ) -> Result<PublicSettings> {
     let _lock = lock(&file)?;
     let (old, _) = settings(&file)?;
+    let encrypted = encrypted.unwrap_or(false);
     if enabled && target.is_none() {
         return Err("请选择同步后端".into());
+    }
+    if old.encrypted && !encrypted && old.target == target {
+        return Err("此同步目标已使用数据加密，不能直接关闭加密".into());
+    }
+    if old.encrypted && encrypted && old.target == target {
+        if let Some(draft) = encryption_passphrase.as_deref().filter(|value| !value.is_empty()) {
+            let target = target.as_ref().ok_or("请选择同步后端")?;
+            if old.encryption_secret(target, None)? != draft {
+                return Err("此同步目标已有加密数据，不能直接更换加密口令".into());
+            }
+        }
     }
     let mut next = Saved {
         enabled,
         target,
+        encrypted,
         credential: None,
     };
     if let Some(target) = &next.target {
         target.validate()?;
-        if target.needs_secret() {
-            let value = old.secret(target, secret.as_deref())?;
-            if secret.as_deref().is_some_and(|text| !text.is_empty()) {
-                next.credential = Some(uuid::Uuid::new_v4().to_string());
-                next.entry()?
-                    .set_password(&value)
-                    .map_err(|_| "保存系统凭据失败")?;
-            } else {
-                next.credential = old.credential.clone();
-            }
+        let remote = target
+            .needs_secret()
+            .then(|| old.remote_secret(target, secret.as_deref()))
+            .transpose()?;
+        let encryption = encrypted
+            .then(|| old.encryption_secret(target, encryption_passphrase.as_deref()))
+            .transpose()?;
+        if remote.is_some() || encryption.is_some() {
+            next.credential = Some(uuid::Uuid::new_v4().to_string());
+            let value = serde_json::to_string(&Vault { remote, encryption })
+                .map_err(|_| "保存系统凭据失败")?;
+            next.entry()?
+                .set_password(&value)
+                .map_err(|_| "保存系统凭据失败")?;
         }
     }
     if file.persist_sync(&next).is_err() {
@@ -318,7 +402,7 @@ pub(crate) async fn test_sync_connection(
     let file = file.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let (saved, proxy) = settings(&file)?;
-        let secret = saved.secret(&target, secret.as_deref())?;
+        let secret = saved.remote_secret(&target, secret.as_deref())?;
         target.backend(&secret, proxy)?.probe()
     })
     .await
@@ -462,9 +546,13 @@ fn synchronize_with_commit(
     if has_baseline {
         library.validate_sync(&base).map_err(|_| "共同基线损坏，请先恢复备份")?;
     }
-    wire::measure(library)?.check()?;
-    let secret = saved.secret(target, None)?;
-    let backend = target.backend_with_cache(&secret, proxy, Some(&path))?;
+    let encryption = saved
+        .encrypted
+        .then(|| saved.encryption_secret(target, None))
+        .transpose()?;
+    wire::measure(library, encryption.as_deref())?.check()?;
+    let secret = saved.remote_secret(target, None)?;
+    let backend = target.backend_with_encryption(&secret, encryption.as_deref(), proxy, Some(&path))?;
     let local = library.export_sync().map_err(|_| "本地收藏完整性检查失败")?;
     backend.probe()?;
     let (revision, remote) = backend.fetch_with(&local)?;
@@ -497,9 +585,9 @@ fn synchronize_with_commit(
             &serde_json::to_vec(&(
                 target.key(),
                 &revision,
-                digest(&encode(&local)?),
-                digest(&encode(&remote)?),
-                digest(&encode(&base)?),
+                digest(&encode(&local, encryption.as_deref())?),
+                digest(&encode(&remote, encryption.as_deref())?),
+                digest(&encode(&base, encryption.as_deref())?),
             ))
             .map_err(|_| "预览失败")?,
         );
@@ -552,7 +640,7 @@ fn synchronize_with_commit(
     library
         .validate_sync(&merged)
         .map_err(|_| "合并结果未通过完整性检查")?;
-    let publish = remote != merged || missing;
+    let publish = remote != merged || missing || backend.needs_migration();
     let mut pending = Pending {
         local,
         merged,

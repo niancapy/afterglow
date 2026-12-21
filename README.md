@@ -4,7 +4,7 @@
 <h1 align="center">Afterglow · 余韵</h1>
 <p align="center">在 Windows 和 Android 上记录读过的书、看过的影视和玩过的游戏。收藏存在本机，断网也能接着记。</p>
 <p align="center">
-  <a href="https://github.com/niancapy/afterglow/releases/tag/v0.3.0">下载 v0.3.0</a> ·
+  <a href="https://github.com/niancapy/afterglow/releases/tag/v0.4.0">下载 v0.4.0</a> ·
   <a href="#第一次使用">第一次使用</a> ·
   <a href="#备份与换机">备份与换机</a> ·
   <a href="#从源码运行">从源码运行</a> ·
@@ -13,9 +13,9 @@
 
 | 下载 | 适用设备 |
 | --- | --- |
-| [Windows 完整离线包](https://github.com/niancapy/afterglow/releases/download/v0.3.0/Afterglow_0.3.0_x64-offline-setup.exe) · 301.00 MiB | Windows x64。内含完整 WebView2 运行时，安装时可断网。网络慢或不确定电脑上是否有 WebView2 时选这个。 |
-| [Android APK](https://github.com/niancapy/afterglow/releases/download/v0.3.0/Afterglow_0.3.0_android.apk) · 31.85 MiB | Android 8.0 及以上，支持 ARM64 和 x86_64。请使用 Chromium 111 或更新版本的系统 WebView。 |
-| [Windows 标准包](https://github.com/niancapy/afterglow/releases/download/v0.3.0/Afterglow_0.3.0_x64-standard-setup.exe) · 8.58 MiB | Windows x64。安装时自动检测 WebView2，缺少时联网下载。 |
+| [Windows 完整离线包](https://github.com/niancapy/afterglow/releases/download/v0.4.0/Afterglow_0.4.0_x64-offline-setup.exe) · 301.40 MiB | Windows x64。内含完整 WebView2 运行时，安装时可断网。 |
+| [Android APK（v0.3.0）](https://github.com/niancapy/afterglow/releases/download/v0.3.0/Afterglow_0.3.0_android.apk) · 31.85 MiB | Android 8.0 及以上，支持 ARM64 和 x86_64。v0.4.0 本次未重建 Android 包。 |
+| [Windows 标准包](https://github.com/niancapy/afterglow/releases/download/v0.4.0/Afterglow_0.4.0_x64-standard-setup.exe) · 8.82 MiB | Windows x64。安装时自动检测 WebView2，缺少时联网下载。 |
 
 ![Windows 书架按想读和在读分组，显示版本、阅读进度与最近感想](docs/images/bookshelf.png)
 
@@ -52,9 +52,10 @@ Windows 还支持 IGDB。在「数据源管理」点 IGDB 旁的齿轮，填写�
 
 Windows 可在「设置 → 同步设置」配置自己的 Git、WebDAV 或 S3 存储，默认关闭。本地 Git 仓库路径可写为 `~/Repos/afterglow-data.git`。同步内容包含个人记录和图片，请选择受信任的私有位置。手机和电脑之间可以用下面的备份文件互转。
 
-## v0.3.0 新功能
+## v0.4.0 新功能
 
-- Git、WebDAV 和 S3 同步支持记录清单与图片资源分离传输，图片按内容哈希复用，减少重复上传。
+- GitHub/Git、WebDAV 和 S3 同步支持令牌凭据、记录清单与图片原件分离传输，图片按内容哈希复用，减少重复上传。
+- 同步支持可选的数据加密口令，记录和图片都会使用口令加密后再上传。同步会合并本机与远端改动，冲突时先预览确认。
 - 同步前显示记录和图片大小，超过单项或总量上限时阻止同步并保留本地收藏。
 - 同步冲突细化到记录字段，支持中断恢复、共同基线校验和过期预览保护。
 - 备份导入先校验并预览，已有收藏可选择保留本机或采用备份版本，导入失败时保留原数据。

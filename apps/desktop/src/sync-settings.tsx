@@ -168,16 +168,20 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
     return value < 1024 * 1024 ? `${(value / 1024).toLocaleString('zh-CN',{maximumFractionDigits:2})} KiB` : `${(value / (1024 * 1024)).toLocaleString('zh-CN',{maximumFractionDigits:2})} MiB`;
   }
   const [enabled,setEnabled] = useState(saved.enabled);
+  const [encrypted,setEncrypted] = useState(saved.encrypted);
   const [kind,setKind] = useState<Kind>(saved.target?.kind ?? 'git');
   const [drafts,setDrafts] = useState({...defaults,...(saved.target && {[saved.target.kind]:saved.target})});
   const [secrets,setSecrets] = useState<Partial<Record<Kind,string>>>({});
+  const [encryptionPassphrase,setEncryptionPassphrase] = useState('');
   const [visible,setVisible] = useState(false);
+  const [encryptionVisible,setEncryptionVisible] = useState(false);
   const [testing,setTesting] = useState(false);
   useEffect(() => {
     setEnabled(saved.enabled);
+    setEncrypted(saved.encrypted);
     const target = saved.target;
     if (target) {setKind(target.kind); setDrafts(previous => ({...previous,[target.kind]:target}));}
-    setSecrets({}); setVisible(false);
+    setSecrets({}); setEncryptionPassphrase(''); setVisible(false); setEncryptionVisible(false);
   }, [saved]);
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
@@ -185,16 +189,17 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
   const target: SyncTarget = drafts[kind];
   const same = saved.target?.kind === kind && Object.entries(target).every(([field,value]) => Reflect.get(saved.target!,field) === value);
   const reusable = same && saved.hasSecret;
+  const reusableEncryption = same && saved.encrypted;
   const secret = secrets[kind] ?? '';
   const needsSecret = target.kind === 'git' ? target.authenticated : target.kind === 's3' || !!target.username.trim();
-  const dirty = enabled !== saved.enabled || !!secret || (!same && (!!saved.target || JSON.stringify(target) !== JSON.stringify(defaults[kind])));
+  const dirty = enabled !== saved.enabled || encrypted !== saved.encrypted || !!secret || !!encryptionPassphrase || (!same && (!!saved.target || JSON.stringify(target) !== JSON.stringify(defaults[kind])));
   const phase = model.busy ? 'running' : state.phase;
   const locked = testing || model.saving || model.busy || state.phase === 'running';
   function edit(fields: Partial<SyncTarget>) {
     setDrafts({...drafts,[kind]:{...target,...fields}});
     const recipientFields = {git:['url','username','authenticated'], webdav:['url','username'], s3:['endpoint','bucket','accessKeyId']};
     if (recipientFields[kind].some(key => key in fields && Reflect.get(fields,key) !== Reflect.get(target,key))) {
-      setSecrets({...secrets,[kind]:''}); setVisible(false);
+      setSecrets({...secrets,[kind]:''}); setEncryptionPassphrase(''); setVisible(false); setEncryptionVisible(false);
     }
     setInvalid(''); setError(''); setNotice('');
   }
@@ -216,13 +221,13 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
     }
     setError(''); setNotice(''); setTesting(test);
     try {
-      const args = {target,...(needsSecret && secret ? {secret} : {})};
+      const credentials = {...(needsSecret && secret ? {secret} : {}),...(encrypted && encryptionPassphrase ? {encryptionPassphrase} : {})};
       if (test) {
         const start = performance.now();
-        await command('test_sync_connection', args);
+        await command('test_sync_connection', {target,...(needsSecret && secret ? {secret} : {})});
         setNotice(`连接成功 · ${kind === 'git' ? '可读取远端引用' : '已验证读写和条件写'}（${Math.round(performance.now()-start)} ms）`);
       } else {
-        if (await model.save({...args,enabled})) setNotice('同步配置已保存');
+        if (await model.save({target,encrypted,...credentials,enabled})) setNotice('同步配置已保存');
       }
     } catch (reason) {setError(`${test ? '连接测试' : '保存配置'}失败：${String(reason)}`);} finally {setTesting(false);}
   }
@@ -246,14 +251,18 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
       <div className="sync-targets">{(Object.keys(names) as Kind[]).map(option =>
         <Button type="button" key={option} aria-pressed={kind === option} variant={kind === option ? 'secondary':'ghost'}
           onClick={() => {setKind(option); setVisible(false); setNotice(''); setError(''); setInvalid('');}}>{names[option]}</Button>)}</div>
-    {target.kind === 'git' && <>{field('url','仓库地址',true)}{field('branch','分支名称',true)}{field('path','仓库子路径')}
+    {target.kind === 'git' && <>{field('url','仓库地址',true)}{field('branch','分支名称',true)}{field('path','仓库文件夹')}
       <label className={fieldLabel}>认证方式<select className={fieldStyle} value={target.authenticated ? 'https':'none'} onChange={event => edit({authenticated:event.target.value === 'https',username:''})}><option value="none">无认证</option><option value="https">HTTPS 令牌 / 密码</option></select></label>
-      {target.authenticated && field('username','用户名')}<p className={hint}>支持 HTTPS 和本地仓库路径，暂不支持 SSH。连接测试验证远端读取，推送权限在同步时验证。</p></>}
+      {target.authenticated && field('username','用户名')}<p className={hint}>支持 GitHub 和其他 Git 仓库，会同步记录清单与图片原件。连接测试验证远端读取，推送权限在同步时验证。</p></>}
     {target.kind === 'webdav' && <>{field('url','服务地址',true)}{field('path','远端路径')}{field('username','用户名')}<p className={hint}>有账号时建议使用应用专用密码。</p></>}
     {target.kind === 's3' && <>{field('endpoint','服务端点',true)}{field('region','区域',true)}{field('bucket','存储桶',true)}{field('prefix','对象前缀')}{field('accessKeyId','Access Key ID',true)}<label><input type="checkbox" checked={target.pathStyle} onChange={event => edit({pathStyle:event.target.checked})}/> 路径风格访问（Path Style）</label></>}
-    {needsSecret && <><label className={fieldLabel}>{kind === 's3' ? 'Secret Access Key' : '令牌 / 密码'}<Input autoComplete="new-password" spellCheck={false} type={visible ? 'text':'password'} required={!reusable} placeholder={reusable ? '已保存凭据（留空保持不变）' : '输入新凭据'} value={secret} onChange={event => {setSecrets({...secrets,[kind]:event.target.value}); setNotice('');}}/></label>
+    {needsSecret && <><label className={fieldLabel}>{kind === 's3' ? 'Secret Access Key' : target.kind === 'git' && /(^|\.)github\.com$/i.test(target.url) ? 'GitHub 令牌' : '令牌 / 密码'}<Input autoComplete="new-password" spellCheck={false} type={visible ? 'text':'password'} required={!reusable} placeholder={reusable ? '已保存凭据（留空保持不变）' : '输入新凭据'} value={secret} onChange={event => {setSecrets({...secrets,[kind]:event.target.value}); setNotice('');}}/></label>
       <Button className="justify-self-start" type="button" variant="ghost" aria-pressed={visible} disabled={!secret} onClick={() => setVisible(!visible)}>{visible ? '隐藏':'显示'}新凭据</Button>{saved.hasSecret && !same && <p className={hint}>目标已变更，请重新输入凭据。</p>}</>}
-    <p className="text-sm text-muted-foreground">网络请求使用「系统设置 → 网络代理」。请将凭据填入专用字段。</p>
+    <label className="flex items-center gap-2"><input type="checkbox" checked={encrypted} onChange={event => {setEncrypted(event.target.checked); setNotice('');}}/> 使用数据加密</label>
+    {encrypted && <><label className={fieldLabel}>数据加密口令<Input autoComplete="new-password" spellCheck={false} type={encryptionVisible ? 'text':'password'} required={!reusableEncryption} placeholder={reusableEncryption ? '已保存口令（留空保持不变）' : '输入加密口令'} value={encryptionPassphrase} onChange={event => {setEncryptionPassphrase(event.target.value); setNotice('');}}/></label>
+      <Button className="justify-self-start" type="button" variant="ghost" aria-pressed={encryptionVisible} disabled={!encryptionPassphrase} onClick={() => setEncryptionVisible(!encryptionVisible)}>{encryptionVisible ? '隐藏':'显示'}加密口令</Button>{saved.encrypted && !same && <p className={hint}>目标已变更，请重新输入数据加密口令。</p>}
+      <p className={hint}>口令只保存在本机凭据库，远端只能看到加密后的记录和图片。忘记口令后无法读取已加密的同步数据。</p></>}
+    <p className="text-sm text-muted-foreground">同步会合并本机和远端改动，冲突时要求确认。网络请求使用「系统设置 → 网络代理」。请将凭据填入专用字段。</p>
     <div className="flex flex-wrap gap-2"><Button variant="outline" value="test">{testing ? '正在测试连接…':'测试连接'}</Button><Button disabled={!dirty} value="save">{model.saving ? '正在保存…' : '保存配置'}</Button></div></fieldset></form>
     {notice && <p role="status">{notice}</p>}{error && !invalid && <p role="alert" ref={revealDialogError}>{error}</p>}
     {model.saveError && <p role="alert" ref={revealDialogError}>{model.saveError}</p>}

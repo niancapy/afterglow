@@ -1,11 +1,10 @@
 use super::*;
-use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::{
     Method,
     blocking::{Client, Response},
     header::{ETAG, HeaderMap, IF_MATCH, IF_NONE_MATCH},
 };
-use std::{cell::RefCell, collections::BTreeSet, io::Read, time::Duration};
+use std::{cell::{Cell, RefCell}, collections::BTreeSet, io::Read, time::Duration};
 
 pub(super) struct Objects<'a> {
     client: Client,
@@ -13,13 +12,22 @@ pub(super) struct Objects<'a> {
     folders: Vec<String>,
     target: &'a Target,
     secret: &'a str,
+    encryption: Option<&'a str>,
     cache: Option<PathBuf>,
     tags: RefCell<BTreeMap<String, String>>,
     verified: RefCell<BTreeSet<String>>,
+    legacy: RefCell<BTreeSet<String>>,
+    manifest_legacy: Cell<bool>,
 }
 
 impl<'a> Objects<'a> {
-    pub fn new(target: &'a Target, secret: &'a str, proxy: Proxy, cache: Option<&Path>) -> Result<Self> {
+    pub fn new(
+        target: &'a Target,
+        secret: &'a str,
+        encryption: Option<&'a str>,
+        proxy: Proxy,
+        cache: Option<&Path>,
+    ) -> Result<Self> {
         let mut builder = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(60));
@@ -72,9 +80,12 @@ impl<'a> Objects<'a> {
             folders: segments(prefix)?,
             target,
             secret,
+            encryption,
             cache,
             tags: RefCell::new(tags),
             verified: RefCell::default(),
+            legacy: RefCell::default(),
+            manifest_legacy: Cell::new(false),
         })
     }
 
@@ -175,7 +186,9 @@ impl<'a> Objects<'a> {
     }
 
     fn read_asset(&self, name: &str, length: usize, local: Option<&String>) -> Result<Option<String>> {
-        let tag = local.and_then(|_| self.tags.borrow().get(name).cloned());
+        let tag = local
+            .filter(|_| self.encryption.is_none())
+            .and_then(|_| self.tags.borrow().get(name).cloned());
         let condition = tag.as_deref().map(|value| ("new", value));
         let file = format!("afterglow-asset-{name}");
         let response = self.object(Method::GET, &file, condition, &[])?;
@@ -183,15 +196,24 @@ impl<'a> Objects<'a> {
             404 => return Ok(None),
             304 if tag.is_some() => {
                 let cached = local.unwrap();
-                let raw = wire::raw(name, cached)?;
-                if raw.len() != length { return Err("远端图片大小与清单不符".into()); }
+                wire::validate_encoded(name, cached, length)?;
                 cached.clone()
             }
             _ => {
-                let (tag, bytes) = Self::read_response(response, length)?;
-                wire::verify(name, &bytes, length)?;
+                let (tag, bytes) = Self::read_response(
+                    response,
+                    wire::asset_limit(length, self.encryption.is_some()),
+                )?;
                 self.tags.borrow_mut().insert(name.to_owned(), tag);
-                STANDARD.encode(bytes)
+                let content = wire::decode_asset(name, &bytes, length, self.encryption)?;
+                if self.encryption.is_some() {
+                    if wire::encrypted(&bytes) {
+                        self.legacy.borrow_mut().remove(name);
+                    } else {
+                        self.legacy.borrow_mut().insert(name.to_owned());
+                    }
+                }
+                content
             }
         };
         self.verified.borrow_mut().insert(name.to_owned());
@@ -258,6 +280,8 @@ impl Backend for Objects<'_> {
 
     fn fetch_with(&self, local: &Bundle) -> Result<(Option<String>, Bundle)> {
         self.verified.borrow_mut().clear();
+        self.legacy.borrow_mut().clear();
+        self.manifest_legacy.set(false);
         let Some((version, head)) = self.read(HEAD, 64)? else {
             return Ok((None, Bundle::default()));
         };
@@ -266,29 +290,55 @@ impl Backend for Objects<'_> {
             return Err("同步清单无效".into());
         }
         let (_, bytes) = self
-            .read(&format!("afterglow-{hash}.json"), LIMIT)?
+            .read(&format!("afterglow-{hash}.json"), wire::MANIFEST_LIMIT)?
             .ok_or("远端快照缺失")?;
         if digest(&bytes) != hash {
             return Err("快照 SHA-256 不匹配".into());
         }
+        self.manifest_legacy
+            .set(self.encryption.is_some() && !wire::encrypted(&bytes));
         let local_assets = wire::assets(local)?;
         let bundle = decode(&bytes, |name, length| {
             self.read_asset(name, length, local_assets.get(name))?.ok_or_else(|| "远端快照缺少图片".into())
-        })?;
+        }, self.encryption)?;
         self.save_tags()?;
         Ok((Some(version), bundle))
     }
 
+    fn needs_migration(&self) -> bool {
+        self.manifest_legacy.get() || !self.legacy.borrow().is_empty()
+    }
+
     fn publish(&self, expected: Option<&str>, bundle: &Bundle) -> Result<String> {
-        let bytes = encode(bundle)?;
+        let bytes = encode(bundle, self.encryption)?;
         for (name, content) in wire::assets(bundle)? {
-            if self.verified.borrow().contains(&name) { continue; }
-            let raw = wire::raw(&name, &content)?;
-            if self.read_asset(&name, raw.len(), Some(&content))?.is_some() { continue; }
+            if self.verified.borrow().contains(&name) && !self.legacy.borrow().contains(&name) { continue; }
+            let plain = wire::raw(&name, &content)?;
+            let raw = wire::raw_encrypted(&name, &content, self.encryption)?;
+            if self.read_asset(&name, plain.len(), Some(&content))?.is_some()
+                && !self.legacy.borrow().contains(&name)
+            {
+                continue;
+            }
             let file = format!("afterglow-asset-{name}");
-            let response = self.object(Method::PUT, &file, Some(("new", "*")), &raw)?;
+            let legacy_tag = self
+                .legacy
+                .borrow()
+                .contains(&name)
+                .then(|| self.tags.borrow().get(&name).cloned())
+                .flatten();
+            let condition = legacy_tag.as_deref().map_or(("new", "*"), |tag| ("match", tag));
+            let response = self.object(
+                Method::PUT,
+                &file,
+                Some(condition),
+                &raw,
+            )?;
             if response.status().as_u16() != 412 { http_ok(&response)?; }
-            self.read_asset(&name, raw.len(), None)?.ok_or("远端图片写入校验失败")?;
+            self.read_asset(&name, plain.len(), None)?.ok_or("远端图片写入校验失败")?;
+            if self.encryption.is_some() && self.legacy.borrow().contains(&name) {
+                return Err("远端图片写入校验失败".into());
+            }
         }
         self.save_tags()?;
         let hash = digest(&bytes);

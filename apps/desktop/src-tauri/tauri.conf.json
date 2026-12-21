@@ -1,7 +1,7 @@
 {
   "productName": "Afterglow",
   "identifier": "local.afterglow.m0",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "build": { "beforeBuildCommand": "npm run build", "frontendDist": "../dist" },
   "app": { "windows": [{ "title": "Afterglow", "minWidth": 720, "minHeight": 480, "decorations": false }] },
   "bundle": {

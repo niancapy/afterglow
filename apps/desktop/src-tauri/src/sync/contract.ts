@@ -3,7 +3,7 @@ export type SyncTarget =
   | { kind: 'webdav'; url: string; path: string; username: string }
   | { kind: 's3'; endpoint: string; region: string; bucket: string; prefix: string; accessKeyId: string; pathStyle: boolean };
 
-export type SyncSettings = { enabled: boolean; target: SyncTarget | null; hasSecret: boolean };
+export type SyncSettings = { enabled: boolean; target: SyncTarget | null; hasSecret: boolean; encrypted: boolean };
 export type SyncSize = {recordBytes:number; assetBytes:number; assetCount:number; largestAssetBytes:number; limitBytes:number; totalAssetLimitBytes:number};
 export type SyncSide = 'local' | 'remote';
 export type SyncResolution =
@@ -31,7 +31,7 @@ export type SyncStatus = {
 export type SyncCommands = {
   get_sync_settings: [args: {}, result: SyncSettings];
   get_sync_size: [args: {}, result: SyncSize];
-  save_sync_settings: [args: { enabled: boolean; target: SyncTarget | null; secret?: string | null }, result: SyncSettings];
+  save_sync_settings: [args: { enabled: boolean; target: SyncTarget | null; encrypted: boolean; secret?: string | null; encryptionPassphrase?: string | null }, result: SyncSettings];
   test_sync_connection: [args: { target: SyncTarget; secret?: string | null }, result: null];
   get_sync_status: [args: {}, result: SyncStatus];
   run_sync: [args: {}, result: SyncStatus];

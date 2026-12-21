@@ -256,6 +256,58 @@ fn webdav_and_s3_upgrade_legacy_then_transfer_zero_image_bytes_for_a_note() {
     }
 }
 
+#[test]
+fn webdav_and_s3_upgrade_plain_images_to_encrypted_storage() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    for s3 in [false, true] {
+        let server = Mock::new(s3, true);
+        let target = server.target(s3);
+        let root = tempfile::tempdir().unwrap();
+        let checkpoint = root.path().join("device.json");
+        let raw = b"legacy image";
+        let name = format!("{}.png", digest(raw));
+        let bundle = wire::from_parts(
+            BTreeMap::new(),
+            [(name.clone(), STANDARD.encode(raw))].into(),
+        )
+        .unwrap();
+        let prefix = if s3 { "/bucket/prefix" } else { "/prefix" };
+        let old = serde_json::to_vec(&(1, &bundle)).unwrap();
+        let hash = digest(&old);
+        server.objects.lock().unwrap().extend([
+            (format!("{prefix}/{HEAD}"), hash.clone().into_bytes()),
+            (format!("{prefix}/afterglow-{hash}.json"), old),
+            (format!("{prefix}/afterglow-asset-{name}"), raw.to_vec()),
+        ]);
+        let backend = target
+            .backend_with_encryption(
+                "synthetic",
+                Some("sync-passphrase"),
+                Proxy::Direct,
+                Some(&checkpoint),
+            )
+            .unwrap();
+        let (revision, pulled) = backend.fetch().unwrap();
+        assert_eq!(pulled, bundle);
+        assert!(backend.needs_migration());
+        backend.publish(revision.as_deref(), &bundle).unwrap();
+        let objects = server.objects.lock().unwrap();
+        let hash = String::from_utf8(objects[&format!("{prefix}/{HEAD}")].clone()).unwrap();
+        assert!(wire::encrypted(&objects[&format!("{prefix}/afterglow-{hash}.json")]));
+        assert!(wire::encrypted(&objects[&format!("{prefix}/afterglow-asset-{name}")]));
+        assert_eq!(
+            wire::decode_asset(
+                &name,
+                &objects[&format!("{prefix}/afterglow-asset-{name}")],
+                raw.len(),
+                Some("sync-passphrase"),
+            )
+            .unwrap(),
+            STANDARD.encode(raw)
+        );
+    }
+}
+
 fn git_target(dir: &Path) -> Target {
     Target::Git {
         url: dir.to_str().unwrap().into(),
@@ -328,6 +380,64 @@ fn git_upgrades_inline_image_and_keeps_same_blob_after_new_note() {
     assert_eq!(repo.find_blob(tree(&old.to_string()).get_path(Path::new(record_path)).unwrap().id()).unwrap().content(), inline);
     assert_eq!(backend().fetch().unwrap().1, next);
 }
+
+#[test]
+fn git_upgrades_plain_image_to_encrypted_storage() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let remote = tempfile::tempdir().unwrap();
+    let repo = git2::Repository::init_bare(remote.path()).unwrap();
+    let target = git_target(remote.path());
+    let root = tempfile::tempdir().unwrap();
+    let checkpoint = root.path().join("device.json");
+    let raw = b"legacy image";
+    let name = format!("{}.png", digest(raw));
+    let bundle = wire::from_parts(
+        BTreeMap::new(),
+        [(name.clone(), STANDARD.encode(raw))].into(),
+    )
+    .unwrap();
+    let inline = serde_json::to_vec(&(1, &bundle)).unwrap();
+    let record_path = "personal/data/afterglow-v1.json";
+    let image_path = format!("personal/data/afterglow-asset-{name}");
+    let empty = repo.find_tree(repo.treebuilder(None).unwrap().write().unwrap()).unwrap();
+    let legacy_tree = git2::build::TreeUpdateBuilder::new()
+        .upsert(record_path, repo.blob(&inline).unwrap(), git2::FileMode::Blob)
+        .upsert(image_path.as_str(), repo.blob(raw).unwrap(), git2::FileMode::Blob)
+        .create_updated(&repo, &empty)
+        .unwrap();
+    let signature = git2::Signature::now("Test", "test@localhost.invalid").unwrap();
+    repo.commit(
+        Some("refs/heads/sync"),
+        &signature,
+        &signature,
+        "legacy",
+        &repo.find_tree(legacy_tree).unwrap(),
+        &[],
+    )
+    .unwrap();
+    let backend = target
+        .backend_with_encryption(
+            "",
+            Some("sync-passphrase"),
+            Proxy::Direct,
+            Some(&checkpoint),
+        )
+        .unwrap();
+    let (revision, pulled) = backend.fetch().unwrap();
+    assert_eq!(pulled, bundle);
+    assert!(backend.needs_migration());
+    let version = backend.publish(revision.as_deref(), &bundle).unwrap();
+    let tree = repo
+        .find_commit(git2::Oid::from_str(&version).unwrap())
+        .unwrap()
+        .tree()
+        .unwrap();
+    let image = repo
+        .find_blob(tree.get_path(std::path::Path::new(&image_path)).unwrap().id())
+        .unwrap();
+    assert!(wire::encrypted(image.content()));
+    assert_eq!(backend.fetch().unwrap().1, bundle);
+}
 fn book(library: &Library, id: &str) {
     library
         .write(None, |db| {
@@ -346,6 +456,7 @@ fn device(root: &Path, target: &Target) -> SettingsFile {
     file.persist_sync(&Saved {
         enabled: true,
         target: Some(target.clone()),
+        encrypted: false,
         credential: None,
     })
     .unwrap();
@@ -616,6 +727,7 @@ fn two_devices_preview_reopen_conflict_and_cancel() {
         file.persist_sync(&Saved {
             enabled: true,
             target: Some(target.clone()),
+            encrypted: false,
             credential: None,
         })
         .unwrap();
@@ -701,19 +813,20 @@ fn credentials_are_target_bound_and_errors_are_redacted() {
     let mut saved = Saved {
         enabled: true,
         target: Some(first.clone()),
+        encrypted: false,
         credential: Some(uuid::Uuid::new_v4().to_string()),
     };
     let entry = saved.entry().unwrap();
     let marker = "afterglow-test-synthetic";
     entry.set_password(marker).unwrap();
     let result = (|| -> Result<()> {
-        assert_eq!(saved.secret(&first, None)?, marker);
+        assert_eq!(saved.remote_secret(&first, None)?, marker);
         let next = Target::Webdav {
             url: "https://other.invalid".into(),
             username: "test".into(),
             path: "library".into(),
         };
-        assert!(saved.secret(&next, None).is_err());
+        assert!(saved.remote_secret(&next, None).is_err());
         assert!(!serde_json::to_string(&saved).unwrap().contains(marker));
         assert!(
             !serde_json::to_string(&saved.clone().public())
