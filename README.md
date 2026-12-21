@@ -144,11 +144,17 @@ npm run android -- --debug
 
 ## GitHub Actions
 
-推送到 `main` 或向 `main` 提交拉取请求时，[CI](.github/workflows/ci.yml) 自动运行 Windows 离线验证，并构建 Android ARM64 调试包。CI 也可手动运行，无需配置 Secrets。
+推送到 `main` 或向 `main` 提交拉取请求时，[CI](.github/workflows/ci.yml) 自动运行 Windows 离线验证，并构建 Android ARM64 调试包。CI 也可手动运行或由 Release 调用，无需配置 Secrets。
 
 推送与仓库版本一致的 `vX.Y.Z` 标签后，[Release](.github/workflows/release.yml) 会校验版本，在同一提交上通过 CI 后再打包。工作流将 Windows 标准包、离线包、各自的 `.sig`、更新清单 `latest.json`、安装包校验文件 `SHA256SUMS.txt` 和可选的已签名 Android APK 上传到草稿，核对文件后发布。带预发布后缀的标签（如 `vX.Y.Z-rc.1`）会标记为预发布，稳定版保留 Latest。
 
 在 **Actions → Release → Run workflow** 选择要构建的分支或标签。默认仅演练，构建产物可在本次运行的 Artifacts 下载。`tag` 留空时使用仓库版本，填写时须与版本匹配。勾选 `publish_release` 才会手动发布，缺少对应标签时将从本次构建的提交创建。失败后可重跑并更新同名草稿，已公开的版本会阻止覆盖。
+
+| Artifact | 文件（`X.Y.Z` 包含可能的预发布后缀） |
+| --- | --- |
+| `windows-release-assets` | `Afterglow_X.Y.Z_x64-standard-setup.exe`、`Afterglow_X.Y.Z_x64-offline-setup.exe`、各自的 `.sig` 和 `latest.json` |
+| `android-release-assets` | `Afterglow_X.Y.Z_android.apk` |
+| `android-unsigned-artifact` | `Afterglow_X.Y.Z_android-unsigned.apk`，仅供下载 |
 
 ### 发布密钥
 
@@ -156,7 +162,7 @@ npm run android -- --debug
 
 | Secret | 用途 |
 | --- | --- |
-| `TAURI_SIGNING_PRIVATE_KEY` | 必填，填入与 `tauri.conf.json` 中更新公钥配对的私钥文件内容 |
+| `TAURI_SIGNING_PRIVATE_KEY` | 必填，填入与 `tauri.conf.json` 中更新公钥配对的 Tauri 私钥文件的 Base64 原文，允许换行 |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 私钥加密时填写口令 |
 | `ANDROID_KEYSTORE_BASE64` | Android 签名密钥库文件的单行 Base64 编码 |
 | `ANDROID_KEYSTORE_PASSWORD` | 密钥库口令 |

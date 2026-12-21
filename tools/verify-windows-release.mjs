@@ -34,7 +34,7 @@ function readKey(configFile) {
   return { key, id: packet.subarray(2, 10) };
 }
 
-function verifyInstaller(file, signature, { key, id }) {
+function verifyInstaller(file, signature, { key, id }, version) {
   const [, encoded, trusted, global] = minisignLines(signature, 4, file + '.sig');
   const packet = decode(encoded, file + '.sig');
   const algorithm = packet.toString('utf8', 0, 2);
@@ -47,6 +47,10 @@ function verifyInstaller(file, signature, { key, id }) {
   const message = Buffer.concat([sig, Buffer.from(trusted.slice(prefix.length))]);
   if (!verify(null, message, key, decode(global, file + '.sig'))) {
     throw new Error('Invalid trusted comment signature for ' + file);
+  }
+  const signedVersion = trusted.split('\t').find(field => field.startsWith('version:'));
+  if (signedVersion && signedVersion !== 'version:' + version) {
+    throw new Error('Signed version mismatch for ' + file);
   }
   const data = readFileSync(file);
   const signed = algorithm === 'ED' ? createHash('blake2b512').update(data).digest() : data;
@@ -70,8 +74,8 @@ function verifyRelease(dir, version, configFile) {
   const signature = read(standard + '.sig');
   if (platform.signature?.trim() !== signature) throw new Error('latest.json signature mismatch');
   const key = readKey(configFile);
-  verifyInstaller(join(dir, standard), signature, key);
-  verifyInstaller(join(dir, offline), read(offline + '.sig'), key);
+  verifyInstaller(join(dir, standard), signature, key, version);
+  verifyInstaller(join(dir, offline), read(offline + '.sig'), key, version);
 }
 
 try {

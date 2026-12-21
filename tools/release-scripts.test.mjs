@@ -33,6 +33,17 @@ test('repository release version and exact tag', () => {
   run([check, '--tag', 'v' + pkg.version + '-wrong'], /expected tag/);
 });
 
+test('release workflow matches the certificate digest in both Android Build Tools formats', () => {
+  const workflow = readFileSync(join(tools, '../.github/workflows/release.yml'), 'utf8');
+  const [, pattern] = workflow.match(/actual=\$\(awk '\/([^/]+)\/ \{print \$NF\}'/);
+  const certificate = new RegExp(pattern);
+  for (const signer of ['Signer #1', 'V3.0 Signer:']) {
+    assert.match(signer + ' certificate SHA-256 digest: abc', certificate);
+    assert.doesNotMatch(signer + ' public key SHA-256 digest: def', certificate);
+    assert.doesNotMatch(signer + ' certificate SHA-1 digest: ghi', certificate);
+  }
+});
+
 test('prerelease versions agree independently of afterglow-store', t => {
   const root = temporaryDir(t);
   const script = join(root, 'tools/check-release-version.mjs');
@@ -65,7 +76,7 @@ test('prerelease versions agree independently of afterglow-store', t => {
 
 const base64 = data => Buffer.from(data).toString('base64');
 
-function release(t) {
+function release(t, signedVersion = version) {
   const dir = temporaryDir(t);
   const config = join(dir, 'tauri.conf.json');
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
@@ -84,7 +95,7 @@ function release(t) {
     const signed = algorithm === 'ED' ? createHash('blake2b512').update(data).digest() : data;
     const sig = sign(null, signed, privateKey);
     const packet = Buffer.concat([Buffer.from(algorithm), id, sig]);
-    const comment = 'timestamp:1234\tfile:' + file;
+    const comment = 'timestamp:1234\tfile:' + file + (algorithm === 'ED' ? '\tversion:' + signedVersion : '');
     const global = sign(null, Buffer.concat([sig, Buffer.from(comment)]), privateKey);
     const text = ['untrusted comment: test', base64(packet), 'trusted comment: ' + comment, base64(global), ''].join('\n');
     writeFileSync(join(dir, file), data);
@@ -112,6 +123,10 @@ test('both ED and Ed installers must have valid signatures', t => {
     checkBundle(/Invalid installer signature/);
     writeFileSync(file, original);
   }
+});
+
+test('reject an installer signed for a different version even with a matching manifest', t => {
+  release(t, '1.2.2').checkBundle(/Signed version mismatch/);
 });
 
 test('reject wrong public key, key ID or trusted comment', t => {

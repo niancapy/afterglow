@@ -20,6 +20,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.check.outputs.version }}
       tag: v${{ steps.check.outputs.version }}
@@ -89,6 +90,7 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
             throw 'Configure TAURI_SIGNING_PRIVATE_KEY and optional TAURI_SIGNING_PRIVATE_KEY_PASSWORD in repository Settings → Secrets and variables → Actions.'
           }
+          $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_SIGNING_PRIVATE_KEY -replace '[\r\n]', ''
           npm.cmd run installer
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm.cmd run installer:offline
@@ -136,6 +138,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Set up Android SDK and NDK
         run: |
+          sdkmanager --licenses < <(yes)
           sdkmanager --install 'platforms;android-37.0' 'platforms;android-36' \
             'build-tools;37.0.0' 'build-tools;36.0.0' 'platform-tools' 'ndk;29.0.14206865'
           echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
@@ -158,7 +161,7 @@ jobs:
         run: npm ci --registry=https://registry.npmjs.org/ --replace-registry-host=always
       - name: Build the universal release APK
         working-directory: apps/desktop
-        run: USERPROFILE="$HOME" npm run android
+        run: npm run android
       - name: Verify Android package, version and native libraries
         shell: bash
         run: |
@@ -203,7 +206,8 @@ jobs:
             --out "$signed" "$APK"
           apksigner verify --verbose --print-certs "$signed" | tee "$RUNNER_TEMP/certs.txt"
           if [[ -n "$ANDROID_SIGNING_CERT_SHA256" ]]; then
-            actual=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certs.txt")
+            # Build Tools 37 reports "V3.0 Signer:" where 36 reported "Signer #1".
+            actual=$(awk '/ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certs.txt")
             expected=${ANDROID_SIGNING_CERT_SHA256//:/}
             if [[ ! "$actual" =~ ^[[:xdigit:]]{64}$ || "${actual,,}" != "${expected,,}" ]]; then
               echo '::error::Android signing certificate SHA-256 mismatch.'
@@ -231,6 +235,7 @@ jobs:
     needs: [validate, build-windows, build-android]
     if: needs.validate.outputs.should_publish == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     concurrency:
