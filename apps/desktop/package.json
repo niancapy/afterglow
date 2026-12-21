@@ -26,10 +26,12 @@
     "@tauri-apps/cli": "2.12.6",
     "@types/react": "19.3.2",
     "@types/react-dom": "19.3.0",
-    "node-win-x64": "24.22.3",
     "playwright-core": "1.62.1",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vite": "8.3.8"
+  },
+  "optionalDependencies": {
+    "node-win-x64": "24.22.3"
   }
 }

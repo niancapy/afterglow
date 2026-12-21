@@ -4,8 +4,9 @@ Set-Location (Join-Path $PSScriptRoot '../apps/desktop')
 
 # Keep local source directories out of Rust diagnostics embedded in release builds.
 $root = (Resolve-Path '../..').Path
+$userDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
 $flags = @(
-    "--remap-path-prefix=$env:USERPROFILE=~"
+    "--remap-path-prefix=$userDir=~"
     "--remap-path-prefix=$root=."
     "--remap-path-prefix=$(rustc --print sysroot)=rust"
 )
@@ -16,7 +17,7 @@ if ($Android) {
     $env:CARGO_ENCODED_RUSTFLAGS = ($native + $flags) -join [char]31
     $env:CARGO_PROFILE_RELEASE_STRIP = 'symbols'
     $env:CC_SHELL_ESCAPED_FLAGS = '1'
-    $env:CFLAGS_aarch64_linux_android = "`"-ffile-prefix-map=$env:USERPROFILE=~`" `"-ffile-prefix-map=$root=.`""
+    $env:CFLAGS_aarch64_linux_android = "`"-ffile-prefix-map=$userDir=~`" `"-ffile-prefix-map=$root=.`""
     $env:CFLAGS_x86_64_linux_android = $env:CFLAGS_aarch64_linux_android
     $androidOptions = $args
     if ($androidOptions -notcontains '--target' -and $androidOptions -notcontains '-t') {
@@ -27,17 +28,20 @@ if ($Android) {
 }
 $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]31
 # libgit2 also records C header paths via __FILE__.
-$cargoDir = $env:CARGO_HOME ?? (Join-Path $env:USERPROFILE '.cargo')
+$cargoDir = $env:CARGO_HOME ?? (Join-Path $userDir '.cargo')
 $env:CFLAGS = "$env:CFLAGS `"/d1trimfile:$cargoDir`"".Trim()
 $env:CC_SHELL_ESCAPED_FLAGS = '1'
 
 $config = Get-Content 'src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json
-$defaultKey = Join-Path $env:USERPROFILE '.afterglow/updater.key'
-if (-not $env:TAURI_SIGNING_PRIVATE_KEY -and -not $env:TAURI_SIGNING_PRIVATE_KEY_PATH -and (Test-Path $defaultKey)) {
-    $env:TAURI_SIGNING_PRIVATE_KEY = $defaultKey
-}
-if (-not $env:TAURI_SIGNING_PRIVATE_KEY -and -not $env:TAURI_SIGNING_PRIVATE_KEY_PATH) {
-    throw '设置 TAURI_SIGNING_PRIVATE_KEY 或 TAURI_SIGNING_PRIVATE_KEY_PATH 后再构建签名更新包。'
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+    $defaultKey = Join-Path $userDir '.afterglow/updater.key'
+    if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) {
+        $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_SIGNING_PRIVATE_KEY_PATH
+    } elseif (Test-Path -LiteralPath $defaultKey -PathType Leaf) {
+        $env:TAURI_SIGNING_PRIVATE_KEY = $defaultKey
+    } else {
+        throw '设置 TAURI_SIGNING_PRIVATE_KEY 或 TAURI_SIGNING_PRIVATE_KEY_PATH 后再构建签名更新包。'
+    }
 }
 $options = @('build', '--bundles', 'nsis')
 if ($Offline) {
@@ -46,7 +50,8 @@ if ($Offline) {
 & node ./node_modules/@tauri-apps/cli/tauri.js @options
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-$name = "$($config.productName)_$($config.version)_x64"
+$version = $config.version
+$name = "$($config.productName)_${version}_x64"
 $variant = if ($Offline) { 'offline' } else { 'standard' }
 $dir = 'src-tauri/target/release/bundle/nsis'
 $source = "$dir/$name-setup.exe"
@@ -56,14 +61,15 @@ if (-not (Test-Path $source) -or -not (Test-Path $signature)) { throw "未找到
 Move-Item -LiteralPath $source -Destination $destination -Force
 Move-Item -LiteralPath $signature -Destination "$destination.sig" -Force
 if (-not $Offline) {
+    $standardName = [IO.Path]::GetFileName($destination)
     $manifest = [ordered]@{
-        version = [string]$config.version
+        version = $version
         notes = ""
         pub_date = (Get-Date).ToUniversalTime().ToString('o')
         platforms = [ordered]@{
             'windows-x86_64' = [ordered]@{
                 signature = Get-Content -Raw "$destination.sig"
-                url = "https://github.com/niancapy/afterglow/releases/latest/download/$([IO.Path]::GetFileName($destination))"
+                url = "https://github.com/niancapy/afterglow/releases/download/v$version/$standardName"
             }
         }
     }

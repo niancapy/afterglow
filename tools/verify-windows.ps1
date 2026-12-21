@@ -10,10 +10,11 @@ try {
     $env:CARGO_BUILD_JOBS = '2'
     $checks = [ordered]@{
         '来源契约' = { node --test ../../tools/m0-contracts.test.mjs }
+        '发布脚本' = { node --test ../../tools/release-scripts.test.mjs }
         '代理失联路由' = { pwsh -NoProfile -File ../../tools/m0-bangumi-route.test.ps1 }
         '存储' = { cargo test --locked --manifest-path ../../store/Cargo.toml }
-        '桌面宿主' = { cargo test --locked --manifest-path src-tauri/Cargo.toml }
         'Edge 交互' = { npm.cmd run test:ui }
+        '桌面宿主' = { cargo test --locked --manifest-path src-tauri/Cargo.toml }
         'Windows 桌面构建' = { npm.cmd run desktop }
     }
     foreach ($name in $checks.Keys) {
