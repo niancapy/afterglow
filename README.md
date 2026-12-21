@@ -142,6 +142,30 @@ npm run android -- --debug
 
 </details>
 
+## GitHub Actions
+
+推送到 `main` 或向 `main` 提交拉取请求时，[CI](.github/workflows/ci.yml) 自动运行 Windows 离线验证，并构建 Android ARM64 调试包。CI 也可手动运行，无需配置 Secrets。
+
+推送与仓库版本一致的 `vX.Y.Z` 标签后，[Release](.github/workflows/release.yml) 会校验版本，在同一提交上通过 CI 后再打包。工作流将 Windows 标准包、离线包、各自的 `.sig`、更新清单 `latest.json`、安装包校验文件 `SHA256SUMS.txt` 和可选的已签名 Android APK 上传到草稿，核对文件后发布。带预发布后缀的标签（如 `vX.Y.Z-rc.1`）会标记为预发布，稳定版保留 Latest。
+
+在 **Actions → Release → Run workflow** 选择要构建的分支或标签。默认仅演练，构建产物可在本次运行的 Artifacts 下载。`tag` 留空时使用仓库版本，填写时须与版本匹配。勾选 `publish_release` 才会手动发布，缺少对应标签时将从本次构建的提交创建。失败后可重跑并更新同名草稿，已公开的版本会阻止覆盖。
+
+### 发布密钥
+
+在仓库 **Settings → Secrets and variables → Actions** 添加下列 Repository secrets。演练和正式发布使用相同的签名配置。
+
+| Secret | 用途 |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | 必填，填入与 `tauri.conf.json` 中更新公钥配对的私钥文件内容 |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 私钥加密时填写口令 |
+| `ANDROID_KEYSTORE_BASE64` | Android 签名密钥库文件的单行 Base64 编码 |
+| `ANDROID_KEYSTORE_PASSWORD` | 密钥库口令 |
+| `ANDROID_KEY_ALIAS` | 签名密钥别名 |
+| `ANDROID_KEY_PASSWORD` | 签名密钥口令 |
+| `ANDROID_SIGNING_CERT_SHA256` | 可选，签名证书的 SHA-256 指纹，允许带冒号 |
+
+Android 签名需要同时填写密钥库、密钥库口令、别名和密钥口令。四项全空时，未签名 APK 仅保存在 `android-unsigned-artifact` 中。只填部分或证书指纹不匹配时，工作流会终止发布。
+
 ## 项目结构
 
 | 目录 | 职责 |

@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Reusable runs inherit the caller's workflow name and triggering event.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.workflow == 'CI' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.workflow == 'CI' }}
+
+jobs:
+  windows-verify:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - name: Set up Rust stable (MSVC) and use crates.io
+        id: rust
+        run: |
+          Move-Item apps/desktop/.cargo/config.toml "$env:RUNNER_TEMP/afterglow-cargo-config.toml"
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "version=$(rustc -V)" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('store/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+      - working-directory: apps/desktop
+        run: npm.cmd ci --registry=https://registry.npmjs.org/ --replace-registry-host=always
+      - name: Check for Microsoft Edge
+        working-directory: apps/desktop
+        run: |
+          $edge = 'Microsoft/Edge/Application/msedge.exe'
+          if (!(Test-Path "${env:ProgramFiles(x86)}/$edge") -and !(Test-Path "$env:ProgramFiles/$edge")) {
+            npx.cmd playwright-core install msedge
+          }
+      - run: node tools/check-release-version.mjs
+      - run: pwsh -NoProfile -File tools/verify-windows.ps1
+
+  android-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android SDK and NDK
+        run: |
+          sdkmanager --install 'platforms;android-37.0' 'platforms;android-36' \
+            'build-tools;37.0.0' 'build-tools;36.0.0' 'platform-tools' 'ndk;29.0.14206865'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Set up Rust stable and use crates.io
+        id: rust
+        run: |
+          mv apps/desktop/.cargo/config.toml "$RUNNER_TEMP/afterglow-cargo-config.toml"
+          rustup default stable
+          rustup target add aarch64-linux-android
+          echo "version=$(rustc -V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('store/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+      - working-directory: apps/desktop
+        run: npm ci --registry=https://registry.npmjs.org/ --replace-registry-host=always
+      - name: Build and check the ARM64 debug APK
+        working-directory: apps/desktop
+        run: |
+          USERPROFILE="$HOME" npm run android -- --debug --target aarch64
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -type f -size +0c -print -quit)
+          test -n "$apk"
+          echo "$apk"
