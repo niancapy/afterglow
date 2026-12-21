@@ -8,6 +8,7 @@ import { Input } from './components/ui/input';
 import { Dialog, revealDialogError } from './dialog';
 import { SourceManagement } from './source-settings';
 import { fieldStyle, type Category } from './collect';
+import type { AppUpdate } from './update';
 import defaults from '../default-settings.json';
 import './settings.css';
 
@@ -154,12 +155,31 @@ function RestoreCollection({refresh}: {refresh: () => Promise<void>}) {
   </section>;
 }
 
+function AppUpdateSettings({update}: {update: AppUpdate}) {
+  const busy = update.status === 'checking' || update.status === 'installing';
+  const message = update.status === 'available' ? `发现新版本 ${update.version}`
+    : update.status === 'up-to-date' ? '当前已是最新版本。'
+    : update.status === 'error' ? `更新检查失败：${update.error}`
+    : update.status === 'checking' ? '正在检查更新…'
+    : update.status === 'installing' ? '正在下载并安装更新，完成后应用会自动重启。' : '';
+  return <section className="settings-block">
+    <h3>应用更新</h3>
+    {message && <p role={update.status === 'error' ? 'alert' : 'status'}>{message}</p>}
+    {update.notes && <p className="update-notes">{update.notes}</p>}
+    {update.progress !== undefined && <progress max="100" value={update.progress} aria-label="更新下载进度"/>}
+    <div className="backup-actions">
+      <Button variant="outline" disabled={busy} onClick={() => void update.check()}>{update.status === 'checking' ? '检查中…' : '检查更新'}</Button>
+      {update.status === 'available' && <Button disabled={busy} onClick={() => void update.install()}>下载并安装</Button>}
+    </div>
+  </section>;
+}
+
 const sections = ['布局设置','数据源管理','同步设置','系统设置'] as const;
 export type SettingsSection = typeof sections[number];
 const mobileLabels = {'布局设置':'布局', '数据源管理':'数据源', '系统设置':'系统与备份'};
-export function Settings({value, onChange, back, refresh, section, setSection, sync, operation, setOperation}: OperationProps & {
+export function Settings({value, onChange, back, refresh, section, setSection, sync, update, operation, setOperation}: OperationProps & {
   value: Preferences; onChange: (next: Preferences) => void; back: () => void; refresh: () => Promise<void>;
-  section: SettingsSection; setSection: (next: SettingsSection) => void; sync: ReturnType<typeof useSync>;
+  section: SettingsSection; setSection: (next: SettingsSection) => void; sync: ReturnType<typeof useSync>; update: AppUpdate;
 }) {
   const saving = operation !== null;
   const detail = useRef<HTMLDivElement>(null);
@@ -240,6 +260,7 @@ export function Settings({value, onChange, back, refresh, section, setSection, s
       </select></label>
       {!feedback.proxy && message}
       <BackupFiles refresh={refresh} timeZone={value.timeZone} operation={operation} setOperation={setOperation}/>
+      {!isAndroid && <AppUpdateSettings update={update}/>}
       <ProxySettings key={JSON.stringify(value.proxy)} value={value.proxy} save={proxy => void save({proxy})}/>
       {feedback.proxy && message}
       {!isAndroid && <>

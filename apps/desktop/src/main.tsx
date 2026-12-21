@@ -14,6 +14,7 @@ import { Shelf, type ShelfView } from './shelf';
 import { TitleBar } from './title-bar';
 import { Settings, defaultPreferences, layouts, type Layout, type Preferences, type SettingsOperation, type SettingsSection } from './settings';
 import {useSync, phases} from './sync-settings';
+import {useAppUpdate} from './update';
 import { isAndroid } from './platform';
 import './style.css';
 
@@ -27,6 +28,7 @@ function watchWidth(notify: () => void) {
 type Page = keyof typeof pages;
 type Overlay = {manual: Category; initialTitle?: string} | 'sources' | {workId: number; joined?: boolean; pass?: CompletedPass} | CandidatePanel;
 function App() {
+  const update = useAppUpdate();
   const [page, setPage] = useState<Page>('book');
   const [category, setCategory] = useState<Category>('book');
   const [views, setViews] = useState<Partial<Record<Category, ShelfView>>>({});
@@ -210,7 +212,7 @@ function App() {
     {overlay === 'sources' && <SearchSourceDialog value={preferences} saved={setPreferences} close={close}/>}
     {inSettings && <main className="settings-workspace">{settingsError ? <p role="alert">{settingsError} <Button onClick={readPreferences}>重试</Button><Button onClick={back}>返回</Button></p>
       : settingsReady ? <Settings value={preferences} onChange={setPreferences} back={back} refresh={refresh} section={section} setSection={setSection}
-          operation={operation} setOperation={setOperation} sync={sync}/> : <p role="status">正在读取设置…</p>}</main>}
+          operation={operation} setOperation={setOperation} sync={sync} update={update}/> : <p role="status">正在读取设置…</p>}</main>}
     {overlay && typeof overlay === 'object' && !('manual' in overlay) && <WorkDialog close={close} saved={workSaved} timeZone={preferences.timeZone} joined={'joined' in overlay && !!overlay.joined} workId={'workId' in overlay ? overlay.workId : undefined} pass={'pass' in overlay ? overlay.pass : undefined} candidate={'content' in overlay ? overlay : undefined}/>}
   </div>;
 }

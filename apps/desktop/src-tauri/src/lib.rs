@@ -314,9 +314,12 @@ pub fn run() -> std::io::Result<()> {
         app.manage(settings);
         Ok(())
     });
-    builder
+    let builder = builder
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_dialog::init());
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .manage(backup::Pending::default())
         .manage(sources::Sources::default())
         .invoke_handler(tauri::generate_handler![collect, add_note, start_round, set_initial_goal, record_progress, save_game_record, change_progress, shelf_action, delete_work, list_library, get_work, get_round_timeline,

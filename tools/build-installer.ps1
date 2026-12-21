@@ -32,6 +32,13 @@ $env:CFLAGS = "$env:CFLAGS `"/d1trimfile:$cargoDir`"".Trim()
 $env:CC_SHELL_ESCAPED_FLAGS = '1'
 
 $config = Get-Content 'src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json
+$defaultKey = Join-Path $env:USERPROFILE '.afterglow/updater.key'
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY -and -not $env:TAURI_SIGNING_PRIVATE_KEY_PATH -and (Test-Path $defaultKey)) {
+    $env:TAURI_SIGNING_PRIVATE_KEY = $defaultKey
+}
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY -and -not $env:TAURI_SIGNING_PRIVATE_KEY_PATH) {
+    throw '设置 TAURI_SIGNING_PRIVATE_KEY 或 TAURI_SIGNING_PRIVATE_KEY_PATH 后再构建签名更新包。'
+}
 $options = @('build', '--bundles', 'nsis')
 if ($Offline) {
     $options += @('--config', '{"bundle":{"windows":{"nsis":{"compression":"none"},"webviewInstallMode":{"type":"offlineInstaller"}}}}')
@@ -42,5 +49,26 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $name = "$($config.productName)_$($config.version)_x64"
 $variant = if ($Offline) { 'offline' } else { 'standard' }
 $dir = 'src-tauri/target/release/bundle/nsis'
-Move-Item -LiteralPath "$dir/$name-setup.exe" -Destination "$dir/$name-$variant-setup.exe" -Force
-Write-Host "$dir/$name-$variant-setup.exe"
+$source = "$dir/$name-setup.exe"
+$signature = "$source.sig"
+$destination = "$dir/$name-$variant-setup.exe"
+if (-not (Test-Path $source) -or -not (Test-Path $signature)) { throw "未找到 updater 产物：$source 或 $signature" }
+Move-Item -LiteralPath $source -Destination $destination -Force
+Move-Item -LiteralPath $signature -Destination "$destination.sig" -Force
+if (-not $Offline) {
+    $manifest = [ordered]@{
+        version = [string]$config.version
+        notes = ""
+        pub_date = (Get-Date).ToUniversalTime().ToString('o')
+        platforms = [ordered]@{
+            'windows-x86_64' = [ordered]@{
+                signature = Get-Content -Raw "$destination.sig"
+                url = "https://github.com/niancapy/afterglow/releases/latest/download/$([IO.Path]::GetFileName($destination))"
+            }
+        }
+    }
+    $manifestPath = Join-Path $dir 'latest.json'
+    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
+    Write-Host $manifestPath
+}
+Write-Host $destination

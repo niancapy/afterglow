@@ -802,6 +802,7 @@ test('侧栏折叠后悬停半秒提示全名，标题栏控制当前窗口', as
         if (command === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai'};
         if (command === 'list_library') return {rows:[],issues:[]};
         if (command === 'plugin:window|is_maximized') return maximized;
+        if (command === 'plugin:updater|check') return null;
         if (command === 'get_sync_settings') return {enabled:false,target:null,hasSecret:false,encrypted:false};
         if (command === 'get_sync_status') return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
         window.actions.push(command);
@@ -823,6 +824,35 @@ test('侧栏折叠后悬停半秒提示全名，标题栏控制当前窗口', as
     assert.equal(await statistics.innerText(),'个人统计');
     for (const name of ['最小化','最大化','恢复','关闭窗口']) await page.getByRole('button',{name,exact:true}).click();
     assert.deepEqual(await page.evaluate(() => window.actions),['plugin:window|minimize','plugin:window|toggle_maximize','plugin:window|toggle_maximize','plugin:window|close']);
+  } finally { await page.close(); }
+});
+
+test('Windows 启动时检查更新并可下载安装', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.addInitScript(() => {
+      window.isTauri = true;
+      window.installs = 0;
+      window.__TAURI_INTERNALS__ = {
+        metadata:{currentWindow:{label:'main'}}, transformCallback:() => 1, invoke: async command => {
+          if (command === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai',proxy:{mode:'system'}};
+          if (command === 'list_library') return {rows:[],issues:[]};
+          if (command === 'plugin:window|is_maximized') return false;
+          if (command === 'get_sync_settings') return {enabled:false,target:null,hasSecret:false,encrypted:false};
+          if (command === 'get_sync_status') return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
+          if (command === 'plugin:updater|check') return {rid:1,currentVersion:'0.4.0',version:'0.4.1',date:'2026-12-21T00:00:00Z',body:'修复与更新支持'};
+          if (command === 'plugin:updater|download_and_install') { window.installs++; return; }
+          throw Error(`Unexpected command ${command}`);
+        },
+      };
+    });
+    await page.goto(origin);
+    await page.getByRole('button',{name:'设置'}).click();
+    await page.getByRole('button',{name:'系统设置'}).click();
+    await page.getByText('发现新版本 0.4.1',{exact:true}).waitFor();
+    await page.getByText('修复与更新支持',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'下载并安装'}).click();
+    await page.waitForFunction(() => window.installs === 1);
   } finally { await page.close(); }
 });
 

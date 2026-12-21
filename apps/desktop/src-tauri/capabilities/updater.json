@@ -1,0 +1,7 @@
+{
+  "identifier": "updater",
+  "platforms": ["windows"],
+  "description": "Windows 应用更新",
+  "windows": ["main"],
+  "permissions": ["updater:default"]
+}

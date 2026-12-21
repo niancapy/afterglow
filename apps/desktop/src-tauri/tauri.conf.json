@@ -1,11 +1,12 @@
 {
   "productName": "Afterglow",
   "identifier": "local.afterglow.m0",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "build": { "beforeBuildCommand": "npm run build", "frontendDist": "../dist" },
   "app": { "windows": [{ "title": "Afterglow", "minWidth": 720, "minHeight": 480, "decorations": false }] },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "icon": ["icons/icon.ico"],
     "targets": ["nsis"],
     "resources": { "../default-settings.json": "default-settings.json" },
@@ -18,6 +19,13 @@
         "uninstallerIcon": "icons/icon.ico"
       },
       "webviewInstallMode": { "type": "embedBootstrapper" }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlCNDIyQzFENEUyMTQzMDkKUldRSlF5Rk9IU3hDbTRaOXNNRmVYaFl0L0RHVGZhWG9YajJPeEJnSnRpVUVZRU5OOTgyV0NCbUMK",
+      "endpoints": ["https://github.com/niancapy/afterglow/releases/latest/download/latest.json"],
+      "windows": {"installMode": "passive"}
     }
   }
 }
