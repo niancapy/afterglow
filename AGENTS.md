@@ -2,7 +2,7 @@
 
 > Afterglow（余韵）是面向 Windows x64 与 Android 8.0+ 的本机离线优先书影音游记录工具，采用 React 19、TypeScript 5.9、Tailwind 4、Tauri 2.12.7 和 Rust 2024，`store/` 与 `apps/desktop/src-tauri/` 是两个独立的 crate。
 
-## 验证命令
+## 验证命令（改动后必须实跑，红灯不得宣称完成，门禁成熟后同步收紧）
 
 **运行环境**　Node.js 24 + npm（在 `apps/desktop` 用独立锁文件执行 `npm.cmd ci`，仓根无 workspace）、Rust stable（Edition 2024，Windows 用 MSVC）+ Cargo、PowerShell 7（`pwsh`），界面测试用本机 Microsoft Edge。Android 另需 JDK 21、Android SDK 36/37 和 NDK `29.0.14206865`，Windows 可开启开发者模式以允许创建符号链接。
 
@@ -44,8 +44,9 @@
 1. 动手前扫一遍 `LESSONS.md`。跨模块大改动先读 `docs/architecture/invariants.md`，对齐简短方案。
 2. 简单方案在对话中对齐。需落盘或跨窗口交接时，按 `docs/plans/TEMPLATE.md` 写入 `docs/plans/YYYY-MM-DD-<topic>.md`，完成后删除或归档，避免误提交临时草稿。
 3. 聚焦当前改动，实跑对应命令，交付时给出 Before/After 和实测结果。
-4. 高风险或大改动提交前，另起干净上下文按 `REVIEW.md` 独立审阅。
-5. 复发的坑记入 `LESSONS.md`，不同日期累计满 3 次晋升为规范或自动门禁。
+4. 多分支或多 Worker 并行时，为避免合并冲突，实现分支不直接修改 `LESSONS.md`，在交付汇报中附上系统性踩坑证据。
+5. 高风险或大改动提交前、跨模块或高风险改动合入主分支前，必须另起干净上下文，按 `REVIEW.md` 独立完成 P0/P1 审阅。
+6. 每轮修复或阶段合入收口时，统一将本轮系统性踩坑和复发问题记入 `LESSONS.md`。不同日期累计 `Seen ≥ 3×` 或发生 P0 事故时，将对应规则固化为自动检查或单测，或写入 `docs/architecture/invariants.md`。
 
 ## 按需查阅
 
