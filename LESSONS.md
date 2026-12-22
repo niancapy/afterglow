@@ -1,0 +1,40 @@
+# LESSONS.md
+
+> 同一坑踩第 2 次记入本文件（保持 ≤20 条）；不同日期累计 `Seen 3×` 或 P0 事故，晋升进 `docs/architecture/invariants.md` 或固化为 lint/单测后移除；疑似过期标 `stale`。
+
+按触发条件给条目命名，让接手另一处实现的人也能查到。记录能复核的失败样本和根因，原因尚待确认时写明已知边界。设计防线应说明在哪一步处理该条件，验收应给出能区分修复前后的操作和预期结果。
+
+## 模板
+### <一句话规则>
+- **证据**：<commit/PR + 根因>
+- **做法**：<可执行规避或验证方式>
+- **计数**：Seen 1× (YYYY-MM-DD) | 状态：active
+
+---
+
+## 活跃条目
+
+### 联调 Bangumi 时先核对代理路径，再验证搜索和详情身份
+
+- **证据**　`4c42659` 收录了原 [工程错题本](docs/lessons.md) 的两次联调记录。2026-11-25 三次复测书籍、影视和游戏样本，首个搜索请求均在 15 秒后超时，详情未执行。经开发代理复测，三个样本均命中并通过详情身份核对。已知网络路径影响结果，具体故障节点未知。首请求没有响应正文时，无法判断字段映射或详情身份是否有误。
+  2026-11-26 桌面宿主误走系统代理，三类搜索首页均报 Windows `12002`。开发启动器从本机已有订阅建立临时代理，将回环端口传给调试宿主后，三次搜索和详情均通过。桌面窗口收藏《老友记 第一季》时还写入了 35,271 字节的 JPEG。
+- **做法**　按 [从源码运行](README.md#从源码运行) 启动开发代理，在仓库根目录运行 `pwsh -NoProfile -File tools/m0-bangumi.ps1`，对照 [成功响应摘录](tools/m0-bangumi-sample.jsonl) 核对《三体》`9585`、《老友记》`3864`、《影之刃零》`437526` 的搜索与详情身份。来源不可达时，匿名探针应记录失败阶段并以非零状态退出，详情标为待验。用 `node --test tools/m0-contracts.test.mjs` 以公开响应或合成样本离线验证分页和映射，用 `pwsh -NoProfile -File tools/m0-bangumi-route.test.ps1` 验证代理路由。
+- **计数**：Seen 6× (2026-11-26) | 状态：active
+
+### Android 首次建库与原子写盘禁止使用硬链接，迁移重名需核对内容
+
+- **证据**　`70baea0` 修复，`bfafe0e` 记入原 [工程错题本](docs/lessons.md)。2026-12-19 在 Android 16 模拟器首启时，库清单所在目录允许创建和写入普通文件，但应用沙箱拒绝用 `fs::hard_link` 发布新文件，SELinux 日志出现 `avc: denied { link }`。
+- **做法**　沿用 [文件提交](store/src/json/mod.rs) 的同目录暂存和 `persist_noclobber`。[迁移](store/src/json/migration.rs) 遇到重名时保留暂存内容，核对已有文件后再决定是否继续。运行 `cargo test --locked --manifest-path store/Cargo.toml --test json_library`。在 Android 上断网空库首启，手录作品，连续写入进度和感想，强制停止后重开，核对原记录和标识。模拟目标文件已存在的迁移中断，同内容可重试，冲突时保留原文件。
+- **计数**：Seen 1× (2026-12-19) | 状态：active
+
+### 干净检出跑宿主测试前须先生成 `apps/desktop/dist`，构建脚本与依赖须兼容跨平台
+
+- **证据**　`dd21e07` 修复三处跨环境缺口。[宿主入口](apps/desktop/src-tauri/src/lib.rs) 的 `generate_context!` 在缺少前端构建产物时 panic。将 `node-win-x64` 列为必选依赖导致 Linux 上 `npm ci` 报 `EBADPLATFORM`。[安装包脚本](tools/build-installer.ps1) 未将 `TAURI_SIGNING_PRIVATE_KEY_PATH` 映射到 `TAURI_SIGNING_PRIVATE_KEY`，且 Linux 上 `$env:USERPROFILE` 为空。
+- **做法**　保持 [离线验收脚本](tools/verify-windows.ps1) 在宿主 `cargo test` 前执行 `npm.cmd run test:ui`，先构建前端。[前端依赖](apps/desktop/package.json) 中的 `node-win-x64` 保留在 `optionalDependencies`。签名脚本需传递密钥路径，Linux 上用 `$env:HOME` 定位用户目录。删除构建产物 `apps/desktop/dist` 后复跑 `pwsh -NoProfile -File tools/verify-windows.ps1`，确认宿主测试前已重新生成该目录。
+- **计数**：Seen 1× (2026-12-21) | 状态：active
+
+### Android CI/Release 共用 `tools/setup-android.sh` 定位 `sdkmanager` 与 NDK 29，验签须兼容 Build Tools 36/37
+
+- **证据**　`5235ac1` 修复 Build Tools 37 下 `apksigner` 的 V3.0 Signer 指纹解析误判。该提交的 GitHub Actions 运行 `50780417833` 因 Ubuntu 24.04 默认 `PATH` 找不到 `sdkmanager`，以状态码 127 失败。`7cab8ed` 抽出 [Android 环境脚本](tools/setup-android.sh) 后，运行 `50782192817` 的 Windows 与 Android 检查均通过。
+- **做法**　[持续集成](.github/workflows/ci.yml) 与 [发布](.github/workflows/release.yml) 统一调用 `bash tools/setup-android.sh`，导出工具路径和指向 `29.0.14206865` 的 `NDK_HOME`。改动发布或验签逻辑时必跑 `node --test tools/release-scripts.test.mjs`，核对 Build Tools 36 和 37 的输出均能识别正确的证书指纹。
+- **计数**：Seen 2× (2026-12-21) | 状态：active

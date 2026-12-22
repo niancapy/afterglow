@@ -1,0 +1,49 @@
+# AGENTS.md
+
+> Afterglow（余韵）是面向 Windows x64 与 Android 8.0+ 的本机离线优先书影音游记录工具，采用 React 19、TypeScript 5.9、Tailwind 4、Tauri 2.12.7 和 Rust 2024，`store/` 与 `apps/desktop/src-tauri/` 是两个独立的 crate。
+
+## 验证命令
+
+改动后按影响范围实跑全量验收或分层增量检查，失败时说明原因。当前离线基线无已知失败，未设独立的 ESLint 或 Clippy 门禁。
+
+### 仓库根目录
+
+- 全量离线验收（需 PowerShell 7）　`pwsh -NoProfile -File tools/verify-windows.ps1`
+- 版本自检　`node tools/check-release-version.mjs`
+- 存储层　`cargo test --locked --manifest-path store/Cargo.toml`
+- 宿主模块　`cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib <模块>::`
+- 来源契约与发布脚本　`node --test tools/m0-contracts.test.mjs tools/release-scripts.test.mjs`
+
+### 前端与 Android（在 `apps/desktop` 下执行）
+
+- 类型检查　`npx.cmd tsc --noEmit`
+- 前端构建　`npm.cmd run build`（干净检出后先构建，再跑宿主或界面测试）
+- 定向界面测试　`node --test --test-name-pattern='<模式>' tests/desktop.test.mjs`
+- Android 编链　`npm.cmd run android -- --debug --target aarch64`
+
+## 工程克制
+
+- **先质疑前提**　需求带来过高复杂度时，先给出更简单的方案和取舍。
+- **复用优于自造**　先找仓内已有机制和成熟库。
+- **化简优于叠补丁**　修复边界问题需要再加一层防御时，先考虑简化底层规则。
+- **按风险匹配严谨度**　数据、鉴权、并发和外部协议从严，边缘工具从简。
+
+## 硬红线
+
+- 先看 `git status`，不覆盖未提交改动。未经授权不得 `git commit`、`git push`、合并或发布。
+- 凭据、token、私钥、开发订阅和用户敏感数据严禁入库、写入日志或进入收藏备份。
+- 禁止用 `skip`、弱化断言或特判过检。如实报告既有失败和未验证项，包括真机、在线源和签名发布。
+- 坚持本机离线优先，读取收藏时零自动外联，作品资料与个人经历分离。
+- 安装包统一通过 GitHub Actions 发布。改接口、数据结构、模块边界或失败语义时同步更新文档。
+
+## 工作流
+
+1. 动手前扫一遍 `LESSONS.md`。跨模块大改动先读 `docs/architecture/invariants.md`，对齐简短方案。
+2. 聚焦当前改动，实跑对应命令，交付时给出 Before/After 和实测结果。
+3. 高风险或大改动提交前，另起干净上下文按 `REVIEW.md` 独立审阅。
+4. 复发的坑记入 `LESSONS.md`，不同日期累计满 3 次晋升为规范或自动门禁。
+
+## 按需查阅
+
+- [工程错题本](LESSONS.md) · [架构不变量](docs/architecture/invariants.md) · [测试规范](docs/rules/test-standards.md) · [审阅口径](REVIEW.md)
+- [产品定位](PRODUCT.md) · [界面设计](DESIGN.md) · [JSON 个人库](docs/json-library.md) · [数据模型](docs/data-model.md)
