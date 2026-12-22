@@ -4,7 +4,9 @@
 
 ## 验证命令
 
-改动后按影响范围实跑全量验收或分层增量检查，失败时说明原因。当前离线基线无已知失败，未设独立的 ESLint 或 Clippy 门禁。
+**运行环境**　Node.js 24 + npm（在 `apps/desktop` 用独立锁文件执行 `npm.cmd ci`，仓根无 workspace）、Rust stable（Edition 2024，Windows 用 MSVC）+ Cargo、PowerShell 7（`pwsh`），界面测试用本机 Microsoft Edge。Android 另需 JDK 21、Android SDK 36/37 和 NDK `29.0.14206865`，Windows 可开启开发者模式以允许创建符号链接。
+
+当前全量离线基线全绿，未设独立的 ESLint 或 Clippy 门禁。局部改动可先按层跑定向检查，交付前跑全量离线验收，失败时说明原因。
 
 ### 仓库根目录
 
@@ -31,6 +33,7 @@
 ## 硬红线
 
 - 先看 `git status`，不覆盖未提交改动。未经授权不得 `git commit`、`git push`、合并或发布。
+- **停下先问人**　要改公开 API 或数据 Schema（含个人库 JSON 格式、SQLite 迁移、IPC 契约）、新增外部依赖、需求有高代价歧义，或连续 2 轮修同一报错仍未定位根因时，先请负责人确认。
 - 凭据、token、私钥、开发订阅和用户敏感数据严禁入库、写入日志或进入收藏备份。
 - 禁止用 `skip`、弱化断言或特判过检。如实报告既有失败和未验证项，包括真机、在线源和签名发布。
 - 坚持本机离线优先，读取收藏时零自动外联，作品资料与个人经历分离。
@@ -39,11 +42,13 @@
 ## 工作流
 
 1. 动手前扫一遍 `LESSONS.md`。跨模块大改动先读 `docs/architecture/invariants.md`，对齐简短方案。
-2. 聚焦当前改动，实跑对应命令，交付时给出 Before/After 和实测结果。
-3. 高风险或大改动提交前，另起干净上下文按 `REVIEW.md` 独立审阅。
-4. 复发的坑记入 `LESSONS.md`，不同日期累计满 3 次晋升为规范或自动门禁。
+2. 简单方案在对话中对齐。需落盘或跨窗口交接时，按 `docs/plans/TEMPLATE.md` 写入 `docs/plans/YYYY-MM-DD-<topic>.md`，完成后删除或归档，避免误提交临时草稿。
+3. 聚焦当前改动，实跑对应命令，交付时给出 Before/After 和实测结果。
+4. 高风险或大改动提交前，另起干净上下文按 `REVIEW.md` 独立审阅。
+5. 复发的坑记入 `LESSONS.md`，不同日期累计满 3 次晋升为规范或自动门禁。
 
 ## 按需查阅
 
 - [工程错题本](LESSONS.md) · [架构不变量](docs/architecture/invariants.md) · [测试规范](docs/rules/test-standards.md) · [审阅口径](REVIEW.md)
+- [计划与交接模板](docs/plans/TEMPLATE.md)
 - [产品定位](PRODUCT.md) · [界面设计](DESIGN.md) · [JSON 个人库](docs/json-library.md) · [数据模型](docs/data-model.md)
