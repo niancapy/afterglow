@@ -8,6 +8,11 @@ export function validateVersion(version) {
   if (!match || match[1]?.split('.').some(id => /^0\d+$/.test(id))) {
     throw new Error('Invalid release version: ' + version);
   }
+  const [major, minor, patch] = version.split('-', 1)[0].split('.').map(Number);
+  const versionCode = major * 1_000_000 + minor * 1_000 + patch;
+  if (minor >= 1_000 || patch >= 1_000 || versionCode < 1 || versionCode > 2_100_000_000) {
+    throw new Error('Invalid Android versionCode for ' + version + ': expected 1..2100000000 and minor/patch < 1000');
+  }
 }
 
 function checkReleaseVersion(tag) {

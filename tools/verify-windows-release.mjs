@@ -1,7 +1,8 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { windowsUpdates } from './assemble-latest-json.mjs';
 import { validateVersion } from './check-release-version.mjs';
 
 function decode(text, label) {
@@ -57,36 +58,46 @@ function verifyInstaller(file, signature, { key, id }, version) {
   if (!verify(null, signed, key, sig)) throw new Error('Invalid installer signature for ' + file);
 }
 
-function verifyRelease(dir, version, configFile) {
+function verifyRelease(dir, version, arch, configFile) {
   validateVersion(version);
-  const standard = 'Afterglow_' + version + '_x64-standard-setup.exe';
-  const offline = 'Afterglow_' + version + '_x64-offline-setup.exe';
-  for (const name of [standard, standard + '.sig', offline, offline + '.sig', 'latest.json']) {
+  const updates = windowsUpdates(version).filter(update => arch === 'all' || update.arch === arch);
+  if (!updates.length) throw new Error('Expected --arch x64, arm64 or all');
+  const forbidden = `Afterglow_${version}_windows_arm64-offline-setup.exe`;
+  if (existsSync(join(dir, forbidden)) || existsSync(join(dir, forbidden + '.sig'))) {
+    throw new Error('Unsupported ARM64 offline installer: ' + forbidden);
+  }
+  const installers = updates.map(update => update.file);
+  if (arch !== 'arm64') installers.push(`Afterglow_${version}_windows_x64-offline-setup.exe`);
+  for (const name of ['latest.json', ...installers.flatMap(file => [file, file + '.sig'])]) {
     const stat = statSync(join(dir, name));
     if (!stat.isFile() || !stat.size) throw new Error('Expected non-empty file: ' + name);
   }
   const read = name => readFileSync(join(dir, name), 'utf8').trim();
   const manifest = JSON.parse(read('latest.json'));
-  const platform = manifest.platforms?.['windows-x86_64'];
-  const url = 'https://github.com/niancapy/afterglow/releases/download/v' + version + '/' + standard;
   if (manifest.version !== version) throw new Error('latest.json version must equal ' + version);
-  if (platform?.url !== url) throw new Error('latest.json URL must equal ' + url);
-  const signature = read(standard + '.sig');
-  if (platform.signature?.trim() !== signature) throw new Error('latest.json signature mismatch');
+  if (Object.keys(manifest.platforms ?? {}).length !== updates.length) {
+    throw new Error('latest.json platforms must match --arch ' + arch);
+  }
+  const signatures = new Map(installers.map(file => [file, read(file + '.sig')]));
+  for (const { platform, file, url } of updates) {
+    const entry = manifest.platforms[platform];
+    if (entry?.url !== url) throw new Error('latest.json URL must equal ' + url);
+    if (entry.signature !== signatures.get(file)) throw new Error('latest.json signature mismatch for ' + platform);
+  }
   const key = readKey(configFile);
-  verifyInstaller(join(dir, standard), signature, key, version);
-  verifyInstaller(join(dir, offline), read(offline + '.sig'), key, version);
+  for (const [file, signature] of signatures) verifyInstaller(join(dir, file), signature, key, version);
 }
 
 try {
   const { values } = parseArgs({ options: {
     dir: { type: 'string' },
     version: { type: 'string' },
+    arch: { type: 'string', default: 'x64' },
     'pubkey-file': { type: 'string', default: join(import.meta.dirname, '../apps/desktop/src-tauri/tauri.conf.json') },
   } });
   if (!values.dir || !values.version) throw new Error('Required arguments: --dir <nsis-bundle-dir> --version <X.Y.Z>');
-  verifyRelease(values.dir, values.version, values['pubkey-file']);
-  console.log('Verified Windows release ' + values.version);
+  verifyRelease(values.dir, values.version, values.arch, values['pubkey-file']);
+  console.log('Verified Windows release ' + values.version + ' (' + values.arch + ')');
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
