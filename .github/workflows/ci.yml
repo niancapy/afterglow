@@ -18,8 +18,19 @@ concurrency:
 
 jobs:
   windows-verify:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +44,7 @@ jobs:
         id: rust
         run: |
           Move-Item apps/desktop/.cargo/config.toml "$env:RUNNER_TEMP/afterglow-cargo-config.toml"
-          rustup default stable-x86_64-pc-windows-msvc
+          rustup default stable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "version=$(rustc -V)" >> $env:GITHUB_OUTPUT
       - uses: actions/cache@v4
@@ -42,7 +53,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: cargo-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('store/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+          key: cargo-${{ runner.os }}-${{ matrix.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('store/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
       - working-directory: apps/desktop
         run: npm.cmd ci --registry=https://registry.npmjs.org/ --replace-registry-host=always
       - name: Check for Microsoft Edge

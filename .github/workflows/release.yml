@@ -54,8 +54,24 @@ jobs:
 
   build-windows:
     needs: [validate, ci]
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            offline: true
+          - arch: arm64
+            runner: windows-11-arm
+            offline: false
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      ARCH: ${{ matrix.arch }}
+      OFFLINE: ${{ matrix.offline }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,7 +85,7 @@ jobs:
         id: rust
         run: |
           Move-Item apps/desktop/.cargo/config.toml "$env:RUNNER_TEMP/afterglow-cargo-config.toml"
-          rustup default stable-x86_64-pc-windows-msvc
+          rustup default stable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "version=$(rustc -V)" >> $env:GITHUB_OUTPUT
       - uses: actions/cache@v4
@@ -78,10 +94,10 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: cargo-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('store/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
+          key: cargo-${{ runner.os }}-${{ matrix.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('store/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
       - working-directory: apps/desktop
         run: npm.cmd ci --registry=https://registry.npmjs.org/ --replace-registry-host=always
-      - name: Build and sign standard and offline installers in sequence
+      - name: Build and sign installers in sequence
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -91,25 +107,28 @@ jobs:
             throw 'Configure TAURI_SIGNING_PRIVATE_KEY and optional TAURI_SIGNING_PRIVATE_KEY_PASSWORD in repository Settings → Secrets and variables → Actions.'
           }
           $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_SIGNING_PRIVATE_KEY -replace '[\r\n]', ''
-          npm.cmd run installer
+          pwsh -NoProfile -File ../../tools/build-installer.ps1 -Arch $env:ARCH
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm.cmd run installer:offline
-      - name: Verify updater signatures and stage the five release files
+          if ($env:OFFLINE -eq 'true') {
+            pwsh -NoProfile -File ../../tools/build-installer.ps1 -Offline -Arch $env:ARCH
+          }
+      - name: Verify updater signatures and stage installers with their signatures
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           $dir = 'apps/desktop/src-tauri/target/release/bundle/nsis'
-          node tools/verify-windows-release.mjs --dir $dir --version "$env:VERSION"
+          node tools/verify-windows-release.mjs --dir $dir --version "$env:VERSION" --arch $env:ARCH
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $stage = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/windows-release-assets"
-          Copy-Item -LiteralPath "$dir/latest.json" -Destination $stage
-          foreach ($variant in 'standard', 'offline') {
-            $installer = "$dir/Afterglow_${env:VERSION}_x64-$variant-setup.exe"
+          $variants = @('standard')
+          if ($env:OFFLINE -eq 'true') { $variants += 'offline' }
+          foreach ($variant in $variants) {
+            $installer = "$dir/Afterglow_${env:VERSION}_windows_${env:ARCH}-$variant-setup.exe"
             Copy-Item -LiteralPath $installer, "$installer.sig" -Destination $stage
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-release-assets
+          name: windows-${{ matrix.arch }}-release-assets
           path: ${{ runner.temp }}/windows-release-assets/
           if-no-files-found: error
 
@@ -121,7 +140,6 @@ jobs:
       signed: ${{ steps.sign.outputs.signed }}
     env:
       VERSION: ${{ needs.validate.outputs.version }}
-      APK: apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
     steps:
       - uses: actions/checkout@v4
         with:
@@ -154,20 +172,39 @@ jobs:
           key: cargo-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('store/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
       - working-directory: apps/desktop
         run: npm ci --registry=https://registry.npmjs.org/ --replace-registry-host=always
-      - name: Build the universal release APK
+      - name: Build split and universal release APKs
         working-directory: apps/desktop
-        run: npm run android
+        run: |
+          USERPROFILE="$HOME" npm run android -- --split-per-abi
+          USERPROFILE="$HOME" npm run android
       - name: Verify Android package, version and native libraries
         shell: bash
+        working-directory: apps/desktop/src-tauri/gen/android/app/build/outputs/apk
         run: |
-          test -s "$APK"
           [[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]
           code=$((BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3]))
-          aapt2 dump badging "$APK" | grep -F "package: name='io.github.niancapy.afterglow' versionCode='$code' versionName='$VERSION'"
-          for abi in arm64-v8a x86_64; do
-            unzip -l "$APK" "lib/$abi/libafterglow_lib.so"
+          mkdir "$RUNNER_TEMP/unsigned"
+          for flavor in arm64 x86_64 universal; do
+            apk="$flavor/release/app-$flavor-release-unsigned.apk"
+            test -s "$apk"
+            aapt2 dump badging "$apk" | grep -F "package: name='io.github.niancapy.afterglow' versionCode='$code' versionName='$VERSION'"
+            case "$flavor" in
+              arm64) expected=(arm64-v8a) ;;
+              x86_64) expected=(x86_64) ;;
+              universal) expected=(arm64-v8a x86_64) ;;
+            esac
+            abis=$(unzip -Z1 "$apk" | awk -F/ '/^lib\/.*\.so$/ {print $2}' | LC_ALL=C sort -u | paste -sd ' ' -)
+            if [[ "$abis" != "${expected[*]}" ]]; then
+              echo "::error::$apk contains ABIs [$abis], expected [${expected[*]}]."
+              exit 1
+            fi
+            for abi in "${expected[@]}"; do
+              unzip -l "$apk" "lib/$abi/libafterglow_lib.so"
+            done
+            arch=${flavor/x86_64/x64}
+            cp "$apk" "$RUNNER_TEMP/unsigned/Afterglow_${VERSION}_android_$arch-unsigned.apk"
           done
-      - name: Sign and verify the APK when a keystore is configured
+      - name: Sign and verify all APKs when a keystore is configured
         id: sign
         shell: bash
         env:
@@ -178,8 +215,7 @@ jobs:
           ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
           if [[ -z "$ANDROID_KEYSTORE_BASE64$ANDROID_KEYSTORE_PASSWORD$ANDROID_KEY_ALIAS$ANDROID_KEY_PASSWORD" ]]; then
-            echo '::notice::Android signing is disabled. Keeping the unsigned APK as a workflow artifact only.'
-            cp "$APK" "Afterglow_${VERSION}_android-unsigned.apk"
+            echo '::notice::Keeping the unsigned APKs as a workflow artifact only.'
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -191,24 +227,29 @@ jobs:
           umask 077
           keystore="$RUNNER_TEMP/afterglow.keystore"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          if ! zipalign -c -P 16 4 "$APK"; then
-            zipalign -P 16 4 "$APK" "$RUNNER_TEMP/aligned.apk"
-            APK="$RUNNER_TEMP/aligned.apk"
-          fi
-          signed="Afterglow_${VERSION}_android.apk"
-          apksigner sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
-            --out "$signed" "$APK"
-          apksigner verify --verbose --print-certs "$signed" | tee "$RUNNER_TEMP/certs.txt"
-          if [[ -n "$ANDROID_SIGNING_CERT_SHA256" ]]; then
-            # Build Tools 37 reports "V3.0 Signer:" where 36 reported "Signer #1".
-            actual=$(awk '/ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certs.txt")
-            expected=${ANDROID_SIGNING_CERT_SHA256//:/}
-            if [[ ! "$actual" =~ ^[[:xdigit:]]{64}$ || "${actual,,}" != "${expected,,}" ]]; then
-              echo '::error::Android signing certificate SHA-256 mismatch.'
-              exit 1
+          mkdir "$RUNNER_TEMP/signed"
+          for arch in arm64 x64 universal; do
+            name="Afterglow_${VERSION}_android_$arch"
+            apk="$RUNNER_TEMP/unsigned/$name-unsigned.apk"
+            if ! zipalign -c -P 16 4 "$apk"; then
+              zipalign -P 16 4 "$apk" "$RUNNER_TEMP/$arch-aligned.apk"
+              apk="$RUNNER_TEMP/$arch-aligned.apk"
             fi
-          fi
+            signed="$RUNNER_TEMP/signed/$name.apk"
+            apksigner sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+              --out "$signed" "$apk"
+            apksigner verify --verbose --print-certs "$signed" | tee "$RUNNER_TEMP/certs.txt"
+            if [[ -n "$ANDROID_SIGNING_CERT_SHA256" ]]; then
+              # Build Tools 37 reports "V3.0 Signer:" where 36 reported "Signer #1".
+              actual=$(awk '/ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certs.txt")
+              expected=${ANDROID_SIGNING_CERT_SHA256//:/}
+              if [[ ! "$actual" =~ ^[[:xdigit:]]{64}$ || "${actual,,}" != "${expected,,}" ]]; then
+                echo '::error::Android signing certificate SHA-256 mismatch.'
+                exit 1
+              fi
+            fi
+          done
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Remove temporary keystore
         if: always()
@@ -217,13 +258,13 @@ jobs:
         if: steps.sign.outputs.signed == 'true'
         with:
           name: android-release-assets
-          path: Afterglow_${{ env.VERSION }}_android.apk
+          path: ${{ runner.temp }}/signed/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: steps.sign.outputs.signed == 'false'
         with:
           name: android-unsigned-artifact
-          path: Afterglow_${{ env.VERSION }}_android-unsigned.apk
+          path: ${{ runner.temp }}/unsigned/*-unsigned.apk
           if-no-files-found: error
 
   publish-release:
@@ -238,26 +279,52 @@ jobs:
     env:
       VERSION: ${{ needs.validate.outputs.version }}
       SIGNED: ${{ needs.build-android.outputs.signed }}
+      STAGE_DIR: release-assets
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - uses: actions/download-artifact@v4
         with:
-          name: windows-release-assets
-          path: assets
+          name: windows-x64-release-assets
+          path: ${{ env.STAGE_DIR }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-arm64-release-assets
+          path: ${{ env.STAGE_DIR }}
       - uses: actions/download-artifact@v4
         if: needs.build-android.outputs.signed == 'true'
         with:
           name: android-release-assets
-          path: assets
-      - name: Generate installer and APK checksums
-        working-directory: assets
+          path: ${{ env.STAGE_DIR }}
+      - name: Assemble the updater manifest and verify both Windows architectures
         run: |
-          files=("Afterglow_${VERSION}_x64-standard-setup.exe" "Afterglow_${VERSION}_x64-offline-setup.exe")
+          node tools/assemble-latest-json.mjs --version "$VERSION" --dir "$STAGE_DIR" --out "$STAGE_DIR/latest.json" --require-platforms windows-x86_64,windows-aarch64
+          node tools/verify-windows-release.mjs --dir "$STAGE_DIR" --version "$VERSION" --arch all
+      - name: Generate checksums and verify the exact asset set
+        working-directory: ${{ env.STAGE_DIR }}
+        shell: bash
+        run: |
+          export LC_ALL=C
+          files=("Afterglow_${VERSION}_windows_"{x64-standard,x64-offline,arm64-standard}-setup.exe)
+          signatures=("${files[@]/%/.sig}")
+          count=8
           if [[ "$SIGNED" == true ]]; then
-            files+=("Afterglow_${VERSION}_android.apk")
+            files+=("Afterglow_${VERSION}_android_"{arm64,x64,universal}.apk)
+            count=11
           fi
-          sha256sum "${files[@]}" > SHA256SUMS.txt
+          sha256sum "${files[@]}" | sort -k2 > SHA256SUMS.txt
+          shopt -s dotglob
+          assets=(*)
+          [[ ${#assets[@]} -eq $count ]]
+          for asset in "${files[@]}" "${signatures[@]}" latest.json SHA256SUMS.txt; do
+            [[ -f "$asset" && -s "$asset" ]]
+          done
       - name: Verify tag, upload to draft and publish
-        working-directory: assets
+        working-directory: ${{ env.STAGE_DIR }}
         shell: bash
         env:
           GH_REPO: ${{ github.repository }}
@@ -281,15 +348,15 @@ jobs:
             exit 1
           fi
 
-          assets=("Afterglow_${VERSION}_x64-"{standard,offline}-setup.exe{,.sig} latest.json SHA256SUMS.txt)
-          if [[ "$SIGNED" == true ]]; then
-            assets+=("Afterglow_${VERSION}_android.apk")
-          fi
+          assets=(*)
+          verify_release() {
+            gh release view "$TAG" --json isDraft,assets | jq -e --argjson draft "$1" --args '
+              .isDraft == $draft and all(.assets[]; .state == "uploaded" and .size > 0)
+              and ([.assets[].name] | sort) == ($ARGS.positional | sort)
+            ' "${assets[@]}"
+          }
           gh release upload "$TAG" "${assets[@]}" --clobber
-          gh release view "$TAG" --json isDraft,assets | jq -e --args '
-            .isDraft and all(.assets[]; .state == "uploaded" and .size > 0)
-            and ([.assets[].name] | sort) == ($ARGS.positional | sort)
-          ' "${assets[@]}"
+          verify_release true
 
           if [[ "$PRERELEASE" == true ]]; then
             flags=(--prerelease --latest=false)
@@ -297,6 +364,4 @@ jobs:
             flags=(--prerelease=false --latest)
           fi
           gh release edit "$TAG" --target "$GITHUB_SHA" --draft=false "${flags[@]}"
-          gh release view "$TAG" --json isDraft,assets | jq -e '
-            (.isDraft | not) and any(.assets[]; .name == "latest.json" and .state == "uploaded")
-          '
+          verify_release false

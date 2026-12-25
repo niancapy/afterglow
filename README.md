@@ -4,18 +4,25 @@
 <h1 align="center">Afterglow · 余韵</h1>
 <p align="center">在 Windows 和 Android 上记录读过的书、看过的影视和玩过的游戏。收藏存在本机，断网也能接着记。</p>
 <p align="center">
-  <a href="https://github.com/niancapy/afterglow/releases/tag/v0.4.1">下载 v0.4.1</a> ·
+  <a href="https://github.com/niancapy/afterglow/releases/latest">下载稳定版</a> ·
   <a href="#第一次使用">第一次使用</a> ·
   <a href="#备份与换机">备份与换机</a> ·
   <a href="#从源码运行">从源码运行</a> ·
   <a href="#构建-android-安装包">构建 Android 安装包</a>
 </p>
 
-| 下载 | 适用设备 |
+在 [Releases](https://github.com/niancapy/afterglow/releases) 的 **Assets** 中按设备选择安装包。自 v0.4.2 起，文件名采用 `Afterglow_<ver>_<platform>_<arch>[-variant].<ext>`，`<ver>` 为去掉 `v` 的版本号。Android 8.0 及以上设备可安装已签名的 APK。
+
+| 下载文件 | 适用设备或用途 |
 | --- | --- |
-| [Windows 完整离线包](https://github.com/niancapy/afterglow/releases/download/v0.4.1/Afterglow_0.4.1_x64-offline-setup.exe) | Windows x64。内含完整 WebView2 运行时，安装时可断网。 |
-| [Android APK（v0.3.0）](https://github.com/niancapy/afterglow/releases/download/v0.3.0/Afterglow_0.3.0_android.apk) · 31.85 MiB | Android 8.0 及以上，支持 ARM64 和 x86_64。v0.4.0 本次未重建 Android 包。 |
-| [Windows 标准包](https://github.com/niancapy/afterglow/releases/download/v0.4.1/Afterglow_0.4.1_x64-standard-setup.exe) | Windows x64。安装时自动检测 WebView2，缺少时联网下载。 |
+| `Afterglow_<ver>_windows_x64-standard-setup.exe` | Intel 或 AMD 64 位电脑，缺少 WebView2 时联网安装 |
+| `Afterglow_<ver>_windows_x64-offline-setup.exe` | Windows x64，内含完整 WebView2 运行时，可断网安装 |
+| `Afterglow_<ver>_windows_arm64-standard-setup.exe` | Windows ARM64 电脑，缺少 WebView2 时联网安装 |
+| `Afterglow_<ver>_android_arm64.apk` | ARM64 手机和平板（`arm64-v8a`） |
+| `Afterglow_<ver>_android_x64.apk` | `x86_64` 设备和模拟器 |
+| `Afterglow_<ver>_android_universal.apk` | 同时支持上述两种 Android 架构，架构不确定时选此包 |
+| `latest.json` | Windows 自动更新清单，按架构选择标准包。每个 Windows 安装包都附有同名 `.sig` 签名 |
+| `SHA256SUMS.txt` | 核验本次发布的所有 EXE 和 APK 的 SHA-256 |
 
 ![Windows 书架按想读和在读分组，显示版本、阅读进度与最近感想](docs/images/bookshelf.png)
 
@@ -89,7 +96,7 @@ Android 在应用私有目录保存个人库。卸载或清除应用数据前，
 
 ## 从源码运行
 
-Windows x64 开发环境需要 Git、Node.js 24 与 npm、Rust stable（MSVC）、Visual Studio 2022 Build Tools 的「使用 C++ 的桌面开发」工作负载和 Windows SDK，以及 WebView2。请在 PowerShell 中运行以下命令。
+Windows x64 和 ARM64 开发环境需要 Git、Node.js 24 与 npm、对应架构的 Rust stable（MSVC）、Visual Studio 2022 Build Tools 的「使用 C++ 的桌面开发」工作负载和 Windows SDK，以及 WebView2。请在 PowerShell 中运行以下命令。
 
 ```powershell
 git clone https://github.com/niancapy/afterglow.git
@@ -108,12 +115,13 @@ npm run desktop
 | `npm run test:ui` | 构建前端并验证界面交互 |
 | `cargo test --locked --manifest-path src-tauri/Cargo.toml` | 验证桌面宿主 |
 | `cargo test --locked --manifest-path ../../store/Cargo.toml` | 验证存储、升级和重启读回 |
-| `npm run installer` | 标准安装包，已安装 WebView2 时直接使用，缺少时由内置引导程序联网安装 |
-| `npm run installer:offline` | 离线大包，自带完整 WebView2 运行时，适合网络受限的电脑 |
+| `npm run installer` | Windows x64 标准包 |
+| `npm run installer:offline` | Windows x64 离线包，内含完整 WebView2 运行时 |
+| `pwsh -NoProfile -File ../../tools/build-installer.ps1 -Arch arm64` | 在 Windows ARM64 上构建标准包 |
 
-两种打包命令均使用 PowerShell 7，输出在 `src-tauri/target/release/bundle/nsis/`，文件名分别以 `-standard-setup.exe` 和 `-offline-setup.exe` 结尾。
+打包命令均使用 PowerShell 7，输出在 `src-tauri/target/release/bundle/nsis/`。同一目录下请依次构建标准包和离线包。
 
-Windows 更新包必须使用同一组 Tauri 签名密钥。构建脚本会优先读取 `TAURI_SIGNING_PRIVATE_KEY` 或 `TAURI_SIGNING_PRIVATE_KEY_PATH`，没有设置时会使用用户目录下的 `~/.afterglow/updater.key`。私钥和口令请保存在仓库外，首次生成后在每次发布时复用同一组密钥。标准包构建还会生成 `latest.json` 和 `.sig` 文件，这些文件需要和标准安装包一起上传到 GitHub Release。
+Windows 更新包必须使用同一组 Tauri 签名密钥。构建脚本会优先读取 `TAURI_SIGNING_PRIVATE_KEY` 或 `TAURI_SIGNING_PRIVATE_KEY_PATH`，没有设置时会使用用户目录下的 `~/.afterglow/updater.key`。私钥和口令请保存在仓库外，首次生成后在每次发布时复用同一组密钥。发布工作流汇总两种架构的标准包和签名，生成统一的 `latest.json`。
 
 ### 构建 Android 安装包
 
@@ -129,7 +137,7 @@ npm run android -- --debug
 
 调试包位于 `src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，可直接安装。只调试模拟器时可运行 `npm run android -- --debug --target x86_64`。首次构建请使用上述命令生成 Tauri 插件配置，再用 Android Studio 打开 `src-tauri/gen/android`。
 
-运行 `npm run android` 构建双架构发布包，输出为 `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk`。分发前用自己的密钥签名并验签。请将密钥和口令保存在仓库外，后续升级沿用同一密钥。
+运行 `npm run android -- --split-per-abi` 分别构建 ARM64 和 x86_64 发布包，运行 `npm run android` 构建通用包。未签名文件位于 `src-tauri/gen/android/app/build/outputs/apk/<flavor>/release/app-<flavor>-release-unsigned.apk`，其中 `<flavor>` 为 `arm64`、`x86_64` 或 `universal`。分发前用自己的密钥签名并验签。请将密钥和口令保存在仓库外，后续升级沿用同一密钥。
 
 <details>
 <summary>可选的 Bangumi 代理联调</summary>
@@ -144,17 +152,20 @@ npm run android -- --debug
 
 ## GitHub Actions
 
-推送到 `main` 或向 `main` 提交拉取请求时，[CI](.github/workflows/ci.yml) 自动运行 Windows 离线验证，并构建 Android ARM64 调试包。CI 也可手动运行或由 Release 调用，无需配置 Secrets。
+推送到 `main` 或向 `main` 提交拉取请求时，[CI](.github/workflows/ci.yml) 在 `windows-latest`（x64）和 `windows-11-arm`（ARM64）上分别执行完整离线验收，在 Ubuntu 24.04 上构建 Android ARM64 调试包。CI 也可手动运行或由 Release 调用，无需配置 Secrets。
 
-推送与仓库版本一致的 `vX.Y.Z` 标签后，[Release](.github/workflows/release.yml) 会校验版本，在同一提交上通过 CI 后再打包。工作流将 Windows 标准包、离线包、各自的 `.sig`、更新清单 `latest.json`、安装包校验文件 `SHA256SUMS.txt` 和可选的已签名 Android APK 上传到草稿，核对文件后发布。带预发布后缀的标签（如 `vX.Y.Z-rc.1`）会标记为预发布，稳定版保留 Latest。
+推送与仓库版本一致的 `vX.Y.Z` 标签后，[Release](.github/workflows/release.yml) 会校验版本，在同一提交上通过 CI 后再打包。两个 Windows 任务分别验签。Android 任务逐包核对包名、版本和 ABI，配置签名后再对齐、签名并验签。
+
+只有 `publish-release` 具有仓库写权限。它合成并复验双架构 `latest.json`，按文件名排序生成 `SHA256SUMS.txt`，将 8 件资产（含已签名 Android 包时共 11 件）上传到草稿，发布前后均核对完整文件集合。带预发布后缀的标签（如 `vX.Y.Z-rc.1`）会标记为预发布，稳定版保留 Latest。
 
 在 **Actions → Release → Run workflow** 选择要构建的分支或标签。默认仅演练，构建产物可在本次运行的 Artifacts 下载。`tag` 留空时使用仓库版本，填写时须与版本匹配。勾选 `publish_release` 才会手动发布，缺少对应标签时将从本次构建的提交创建。失败后可重跑并更新同名草稿，已公开的版本会阻止覆盖。
 
-| Artifact | 文件（`X.Y.Z` 包含可能的预发布后缀） |
+| Artifact | 文件 |
 | --- | --- |
-| `windows-release-assets` | `Afterglow_X.Y.Z_x64-standard-setup.exe`、`Afterglow_X.Y.Z_x64-offline-setup.exe`、各自的 `.sig` 和 `latest.json` |
-| `android-release-assets` | `Afterglow_X.Y.Z_android.apk` |
-| `android-unsigned-artifact` | `Afterglow_X.Y.Z_android-unsigned.apk`，仅供下载 |
+| `windows-x64-release-assets` | x64 标准包、离线包和各自的 `.sig` |
+| `windows-arm64-release-assets` | ARM64 标准包和对应的 `.sig` |
+| `android-release-assets` | 已签名的 arm64、x64 和 universal APK |
+| `android-unsigned-artifact` | 三个 `Afterglow_<ver>_android_<arch>-unsigned.apk`，仅保留在本次 Actions 运行中 |
 
 ### 发布密钥
 

@@ -27,7 +27,11 @@
 - **原子落盘与迁移**　`store/src/json/mod.rs` 的 `safe_path`、`publish_asset`、`checked_write`、`move_new` 负责路径与内容校验、同目录暂存和单文件原子发布。新建文件用 `persist_noclobber`，禁用硬链接以兼容 Android 16。`store/src/json/migration.rs` 只读旧 SQLite 库，在副本上升级并回读校验，`publish_files` 最后发布清单。
 - **跨库合并与目录切换**　`store/src/json/merge.rs` 的 `three_way`、`align_round_ids` 处理三方合并与轮次对齐。`store/src/json/sync.rs` 通过 `SwitchJournal`、`recover` 恢复中断的目录切换。`apps/desktop/src-tauri/src/backup.rs` 的 `Pending::preview`、`Pending::resolve` 用令牌绑定预览，确认时复核来源摘要和本地快照，拒绝过期导入。
 - **Windows 云同步与端到端加密**　`apps/desktop/src-tauri/src/sync/{mod,wire,git,webdav,s3}.rs` 通过 `sync-v1/sync.lock` 互斥同步和配置变更。Git 发布核对远端 OID，WebDAV 和 S3 以 ETag 条件写入，禁止盲写。启用加密时，v4 使用 PBKDF2-HMAC-SHA256 和 AES-256-GCM 编解码清单与资源，解码后仍须校验摘要。
-- **包标识、更新与发布**　`apps/desktop/src-tauri/tauri.conf.json` 的历史标识 `local.afterglow.m0` 定位旧 SQLite 库及 `sync-v1` 目录，变更前须安排路径迁移。`apps/desktop/src-tauri/tauri.android.conf.json` 使用 `io.github.niancapy.afterglow`，覆盖安装须沿用同一签名证书。`.github/workflows/release.yml` 串行调用 `tools/build-installer.ps1` 构建 Windows 标准包与离线包，避免覆盖共享产物。标准包生成的 `latest.json` 指向固定版本下载 URL，`tools/verify-windows-release.mjs` 用更新公钥验签并核对清单。
+- **包标识**　`apps/desktop/src-tauri/tauri.conf.json` 的历史标识 `local.afterglow.m0` 定位旧 SQLite 库及 `sync-v1` 目录，变更前须安排路径迁移。`apps/desktop/src-tauri/tauri.android.conf.json` 使用 `io.github.niancapy.afterglow`，覆盖安装须沿用同一签名证书。
+- **Windows 安装包**　`.github/workflows/release.yml` 在原生 x64 和 ARM64 运行器调用 `tools/build-installer.ps1`。x64 串行构建标准包与离线包，避免覆盖共享产物。ARM64 禁用离线包，因 Tauri CLI 2.12.6 的 `download_webview2_offline_installer` 会为非 x64 架构下载 x86 WebView2 运行时。
+- **Windows 更新**　`tools/verify-windows-release.mjs` 用更新公钥逐架构验签。`publish-release` 使用 `tools/assemble-latest-json.mjs` 从标准包及签名生成唯一的 `latest.json`，同时包含 `windows-x86_64` 和 `windows-aarch64`，下载 URL 固定到对应版本。发布前用 `tools/verify-windows-release.mjs` 的 `--arch all` 复验三个安装包、签名和清单。
+- **Android 发布包**　`.github/workflows/ci.yml` 和 `.github/workflows/release.yml` 共用 `tools/setup-android.sh`。发布时先用 `--split-per-abi` 构建 arm64 和 x86_64 单架构包，再构建 universal 双架构包。逐包校验包名、版本名、版本码与原生库 ABI 集合。四项签名配置须同时提供或全部留空，未签名 APK 仅存为工作流产物。
+- **公开资产**　安装包按 `Afterglow_<ver>_<platform>_<arch>[-variant].<ext>` 命名，Android 的 x86_64 映射为 x64。仅 `publish-release` 有仓库写权限。`SHA256SUMS.txt` 覆盖所有公开 EXE 与 APK。草稿和发布后均核对完整资产集合，Windows 与清单共 8 件，加上已签名的三个 APK 共 11 件。
 
 ## 关键历史决策（防反复推翻）
 
