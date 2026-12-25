@@ -14,10 +14,19 @@ export function windowsUpdates(version) {
   });
 }
 
+export function validatePubDate(value) {
+  // The updater requires RFC 3339. Date.parse alone accepts local time and rolls invalid days forward.
+  const match = typeof value === 'string' &&
+    /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.exec(value);
+  if (!match || Number.isNaN(Date.parse(value)) || new Date(match[1]).toISOString().slice(0, 10) !== match[1]) {
+    throw new Error('Invalid --pub-date: ' + value);
+  }
+}
+
 function assemble({ dir, version, out, notes = '', 'pub-date': pubDate = new Date().toISOString(), 'require-platforms': required }) {
   if (!dir || !version || !out) throw new Error('Required arguments: --dir <dir> --version <X.Y.Z> --out <latest.json>');
   validateVersion(version);
-  if (Number.isNaN(Date.parse(pubDate))) throw new Error('Invalid --pub-date: ' + pubDate);
+  validatePubDate(pubDate);
   const files = new Set(readdirSync(dir));
   const platforms = {};
   for (const { platform, file, url } of windowsUpdates(version)) {

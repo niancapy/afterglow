@@ -1,8 +1,8 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { windowsUpdates } from './assemble-latest-json.mjs';
+import { validatePubDate, windowsUpdates } from './assemble-latest-json.mjs';
 import { validateVersion } from './check-release-version.mjs';
 
 function decode(text, label) {
@@ -49,13 +49,20 @@ function verifyInstaller(file, signature, { key, id }, version) {
   if (!verify(null, message, key, decode(global, file + '.sig'))) {
     throw new Error('Invalid trusted comment signature for ' + file);
   }
-  const signedVersion = trusted.split('\t').find(field => field.startsWith('version:'));
+  const fields = trusted.split('\t');
+  const signedVersion = fields.find(field => field.startsWith('version:'));
   if (signedVersion && signedVersion !== 'version:' + version) {
     throw new Error('Signed version mismatch for ' + file);
   }
   const data = readFileSync(file);
   const signed = algorithm === 'ED' ? createHash('blake2b512').update(data).digest() : data;
   if (!verify(null, signed, key, sig)) throw new Error('Invalid installer signature for ' + file);
+  // Tauri signs the NSIS name before build-installer.ps1 renames the pair for publication.
+  const name = basename(file);
+  const source = name.replace(/_windows_(x64|arm64)-(standard|offline)-setup\.exe$/, '_$1-setup.exe');
+  if (!fields.includes('file:' + source) && !fields.includes('file:' + name)) {
+    throw new Error('Signed filename mismatch for ' + file);
+  }
 }
 
 function verifyRelease(dir, version, arch, configFile) {
@@ -75,6 +82,7 @@ function verifyRelease(dir, version, arch, configFile) {
   const read = name => readFileSync(join(dir, name), 'utf8').trim();
   const manifest = JSON.parse(read('latest.json'));
   if (manifest.version !== version) throw new Error('latest.json version must equal ' + version);
+  if (manifest.pub_date != null) validatePubDate(manifest.pub_date);
   if (Object.keys(manifest.platforms ?? {}).length !== updates.length) {
     throw new Error('latest.json platforms must match --arch ' + arch);
   }

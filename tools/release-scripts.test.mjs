@@ -91,6 +91,11 @@ const standard = 'Afterglow_1.2.3-rc.1_windows_x64-standard-setup.exe';
 const offline = 'Afterglow_1.2.3-rc.1_windows_x64-offline-setup.exe';
 const arm = 'Afterglow_1.2.3-rc.1_windows_arm64-standard-setup.exe';
 const armOffline = 'Afterglow_1.2.3-rc.1_windows_arm64-offline-setup.exe';
+const sourceNames = {
+  [standard]: 'Afterglow_1.2.3-rc.1_x64-setup.exe',
+  [offline]: 'Afterglow_1.2.3-rc.1_x64-setup.exe',
+  [arm]: 'Afterglow_1.2.3-rc.1_arm64-setup.exe',
+};
 
 function release(t, arch = 'all', signedVersion = version) {
   const dir = temporaryDir(t);
@@ -112,7 +117,7 @@ function release(t, arch = 'all', signedVersion = version) {
     const signed = algorithm === 'ED' ? createHash('blake2b512').update(data).digest() : data;
     const sig = sign(null, signed, privateKey);
     const packet = Buffer.concat([Buffer.from(algorithm), id, sig]);
-    const comment = 'timestamp:1234\tfile:' + file + (algorithm === 'ED' ? '\tversion:' + signedVersion : '');
+    const comment = 'timestamp:1234\tfile:' + sourceNames[file] + (algorithm === 'ED' ? '\tversion:' + signedVersion : '');
     const global = sign(null, Buffer.concat([sig, Buffer.from(comment)]), privateKey);
     const text = ['untrusted comment: test', base64(packet), 'trusted comment: ' + comment, base64(global), ''].join('\n');
     writeFileSync(join(dir, file), data);
@@ -161,6 +166,17 @@ test('assemble requires complete signed pairs and all requested platforms', t =>
   run(assembleArgs, /No signed standard installers/);
 });
 
+test('assemble and verify reject dates the updater cannot parse', t => {
+  const { assembleArgs, manifest, checkBundle } = release(t);
+  manifest.pub_date = '2026-12-25T12:34:56.1234567+08:00';
+  checkBundle();
+  for (const date of ['2026-12-25', '2026-12-25T12:34:56', '2026-02-30T12:34:56Z']) {
+    run([...assembleArgs, '--pub-date', date], /Invalid --pub-date/);
+    manifest.pub_date = date;
+    checkBundle(/Invalid --pub-date/);
+  }
+});
+
 for (const arch of ['x64', 'arm64', 'all']) {
   test(`verify ${arch} checks exactly the required manifest platforms and authenticates every installer`, t => {
     const { dir, checkBundle, platforms } = release(t, arch);
@@ -197,6 +213,13 @@ test('reject swapped signatures even when the manifest matches the swapped files
   writeFileSync(join(dir, standard + '.sig'), x64.signature);
   writeFileSync(join(dir, arm + '.sig'), arm64.signature);
   checkBundle(/Invalid installer signature/);
+});
+
+test('reject an intact x64 installer and signature staged as ARM64 before publication', t => {
+  const { dir, assembleArgs, verifyArgs } = release(t);
+  for (const suffix of ['', '.sig']) copyFileSync(join(dir, standard + suffix), join(dir, arm + suffix));
+  run([...assembleArgs, '--require-platforms', 'windows-x86_64,windows-aarch64']);
+  run(verifyArgs, /Signed filename mismatch.*arm64-standard/);
 });
 
 test('reject missing ARM64 signature while x64 remains complete', t => {

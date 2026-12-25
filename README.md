@@ -115,8 +115,8 @@ npm run desktop
 | `npm run test:ui` | 构建前端并验证界面交互 |
 | `cargo test --locked --manifest-path src-tauri/Cargo.toml` | 验证桌面宿主 |
 | `cargo test --locked --manifest-path ../../store/Cargo.toml` | 验证存储、升级和重启读回 |
-| `npm run installer` | Windows x64 标准包 |
-| `npm run installer:offline` | Windows x64 离线包，内含完整 WebView2 运行时 |
+| `npm run installer` | 按本机架构构建 Windows x64 或 ARM64 标准包 |
+| `npm run installer:offline` | 仅限 Windows x64，内含完整 WebView2 运行时 |
 | `pwsh -NoProfile -File ../../tools/build-installer.ps1 -Arch arm64` | 在 Windows ARM64 上构建标准包 |
 
 打包命令均使用 PowerShell 7，输出在 `src-tauri/target/release/bundle/nsis/`。同一目录下请依次构建标准包和离线包。
