@@ -7,6 +7,8 @@ mod statistics;
 mod settings;
 #[cfg(windows)]
 mod sync;
+#[cfg(windows)]
+mod update;
 
 #[cfg(windows)]
 fn user_path(value: &str) -> Result<std::path::PathBuf, String> {
@@ -318,13 +320,17 @@ pub fn run() -> std::io::Result<()> {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init());
     #[cfg(windows)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder.manage(update::UpdateRuntime::default());
     builder
         .manage(backup::Pending::default())
         .manage(sources::Sources::default())
         .invoke_handler(tauri::generate_handler![collect, add_note, start_round, set_initial_goal, record_progress, save_game_record, change_progress, shelf_action, delete_work, list_library, get_work, get_round_timeline,
             sources::list_sources, sources::list_store_packages, sources::search_page, sources::get_source_detail, sources::collect_source, sources::read_source_cover, sources::refresh_weread, sources::refresh_qidian,
             #[cfg(windows)] restore_collection,
+            #[cfg(windows)] update::check_app_update,
+            #[cfg(windows)] update::download_app_update,
+            #[cfg(windows)] update::cancel_app_update_download,
+            #[cfg(windows)] update::install_app_update,
             backup::export_backup, backup::preview_backup, backup::resolve_backup,
             #[cfg(windows)] sources::twitch::plugin_credential_status,
             #[cfg(windows)] sources::twitch::save_plugin_credentials,
