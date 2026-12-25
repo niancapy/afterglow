@@ -8,12 +8,12 @@ function readChecksums(dir, files) {
   const sums = new Map();
   const text = readFileSync(join(dir, 'SHA256SUMS.txt'), 'utf8');
   for (const line of text.replace(/\r?\n$/, '').split(/\r?\n/)) {
-    const match = /^([0-9a-f]{64})  ([\w.-]+)$/i.exec(line);
+    const match = /^([0-9a-f]{64})  ([\w.-]+)$/.exec(line);
     if (!match) throw new Error('Invalid SHA256SUMS.txt line: ' + line);
     const [, hash, name] = match;
     if (!files.includes(name)) throw new Error('Unexpected SHA256SUMS.txt entry: ' + name);
     if (sums.has(name)) throw new Error('Duplicate SHA256SUMS.txt entry: ' + name);
-    sums.set(name, hash.toLowerCase());
+    sums.set(name, hash);
   }
   return sums;
 }

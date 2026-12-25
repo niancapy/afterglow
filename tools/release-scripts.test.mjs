@@ -161,7 +161,10 @@ test('all requires exact, unique SHA256SUMS.txt entries with two spaces', t => {
   verifyFiles(/Duplicate SHA256SUMS.txt entry/);
   write('SHA256SUMS.txt', [apkSum, ...checksums].join('\n'));
   verifyFiles(/Unexpected SHA256SUMS.txt entry/);
-  for (const line of [checksums[0].slice(1), checksums[0].replace(/^./, 'g'), checksums[0].replace('  ', ' ')]) {
+  for (const line of [
+    checksums[0].slice(1), checksums[0].replace(/^./, 'g'), checksums[0].replace('  ', ' '),
+    checksums[0].replace(/^e/, 'E'),
+  ]) {
     write('SHA256SUMS.txt', [line, ...checksums.slice(1)].join('\n'));
     verifyFiles(/Invalid SHA256SUMS.txt line/);
   }
