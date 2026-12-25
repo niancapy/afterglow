@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> Afterglow（余韵）是面向 Windows x64 与 Android 8.0+ 的本机离线优先书影音游记录工具，采用 React 19、TypeScript 5.9、Tailwind 4、Tauri 2.12.7 和 Rust 2024，`store/` 与 `apps/desktop/src-tauri/` 是两个独立的 crate。
+> Afterglow（余韵）是面向 Windows x64、ARM64 与 Android 8.0+ 的本机离线优先书影音游记录工具，采用 React 19、TypeScript 5.9、Tailwind 4、Tauri 2.12.7 和 Rust 2024，`store/` 与 `apps/desktop/src-tauri/` 是两个独立的 crate。
 
 ## 验证命令（改动后必须实跑，红灯不得宣称完成，门禁成熟后同步收紧）
 

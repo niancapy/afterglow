@@ -489,6 +489,43 @@ mod tests {
     const HASH: &str = "b44ffb72fcc259676bd80495fef1b44b808ca8f1ffe1b1706a4d7911b0e31f11";
 
     #[test]
+    fn main_window_can_listen_and_unlisten_but_not_emit_update_progress() {
+        let app = tauri::test::mock_builder()
+            .build(tauri::generate_context!())
+            .unwrap();
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let invoke = |command: &str, body| {
+            tauri::test::get_ipc_response(
+                &window,
+                tauri::webview::InvokeRequest {
+                    cmd: format!("plugin:event|{command}"),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: "http://tauri.localhost".parse().unwrap(),
+                    body: tauri::ipc::InvokeBody::Json(body),
+                    headers: Default::default(),
+                    invoke_key: tauri::test::INVOKE_KEY.into(),
+                },
+            )
+        };
+        let event = "afterglow-update-progress";
+        let id = invoke(
+            "listen",
+            json!({"event":event,"target":{"kind":"Any"},"handler":2}),
+        )
+        .unwrap()
+        .deserialize::<u32>()
+        .unwrap();
+        invoke("unlisten", json!({"event":event,"eventId":id})).unwrap();
+        let error = invoke("emit", json!({"event":event,"payload":null}))
+            .err()
+            .unwrap();
+        assert!(error.as_str().unwrap().contains("not allowed"));
+    }
+
+    #[test]
     fn semver_uses_numeric_precedence_and_ignores_build_metadata() {
         for (tag, current, expected) in [
             ("v0.4.2", "0.4.1", Some("0.4.2")),

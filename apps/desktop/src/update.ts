@@ -7,10 +7,10 @@ type Release = {
   currentVersion: string;
   version: string;
   notes: string;
-  publishedAt: string | null;
+  publishedAt: string;
   releaseUrl: string;
   assetName: string;
-  assetSize: number | null;
+  assetSize: number;
   sha256: string;
 };
 
@@ -50,7 +50,7 @@ export function useAppUpdate() {
   useEffect(() => { void check(); }, [check]);
 
   async function download() {
-    if (state.status !== 'available' && state.status !== 'download-error') return;
+    if (state.status !== 'available' && state.status !== 'download-error' && state.status !== 'install-error') return;
     const {release} = state;
     const {version} = release;
     setState({status: 'downloading', release, progress: null});
@@ -62,10 +62,11 @@ export function useAppUpdate() {
       });
       setState({status: 'downloading', release, progress: {version, downloaded: 0, total: release.assetSize}});
       const downloaded = await invoke<DownloadedUpdate>('download_app_update', {version});
-      setState({status: 'downloaded', release, downloaded});
+      setState(current => current.status === 'downloading' && current.cancelling
+        ? {status: 'available', release} : {status: 'downloaded', release, downloaded});
     } catch (error) {
       const message = String(error);
-      setState(message.includes('cancelled') ? {status: 'available', release}
+      setState(message === 'cancelled' ? {status: 'available', release}
         : {status: 'download-error', release, error: message});
     } finally {
       unlisten?.();

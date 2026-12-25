@@ -833,8 +833,8 @@ async function openUpdatePage(page, checkError = '') {
     window.isTauri = true;
     const release = {
       status:'available', currentVersion:'0.4.1', version:'0.5.0', notes:'修复书架滚动\n新增导入预览',
-      publishedAt:'2026-12-21T08:00:00Z', releaseUrl:'https://example.org/releases/v0.5.0',
-      assetName:'Afterglow_0.5.0_windows_x64.exe', assetSize:4194304, sha256:'a'.repeat(64),
+      publishedAt:'2026-12-21T08:00:00Z', releaseUrl:'https://github.com/niancapy/afterglow/releases/tag/v0.5.0',
+      assetName:'Afterglow_0.5.0_windows_x64-standard-setup.exe', assetSize:4194304, sha256:'a'.repeat(64),
     };
     const callbacks = new Map();
     let id = 0;
@@ -881,7 +881,10 @@ async function openUpdatePage(page, checkError = '') {
             mock.fail = reject;
           });
         }
-        if (command === 'cancel_app_update_download') return mock.fail('download cancelled');
+        if (command === 'cancel_app_update_download') {
+          if (mock.finishOnCancel) return mock.complete();
+          return mock.fail('cancelled');
+        }
         if (command === 'install_app_update') {
           mock.installs.push(args);
           if (mock.installError) throw mock.installError;
@@ -988,6 +991,56 @@ test('设置与弹窗共享下载进度，取消、校验失败、稍后安装�
   } finally { await page.close(); }
 });
 
+test('安装前复验失败可直接重新下载并再次确认', async () => {
+  const page = await browser.newPage();
+  try {
+    await openUpdatePage(page);
+    const button = name => page.getByRole('button',{name,exact:true});
+    await button('发现新版本 v0.5.0').click();
+    await button('立即下载更新').click();
+    await page.evaluate(() => {
+      window.updates.installError = '安装包 SHA-256 已变化，请重新下载';
+      window.updates.complete();
+    });
+    await button('立即安装').click();
+    await page.getByRole('alert').filter({hasText:'安装包 SHA-256 已变化'}).waitFor();
+    assert.equal(await button('重新下载').count(),1);
+    assert.equal(await page.getByText(/安装包已通过/).count(),0);
+    await button('重新下载').click();
+    await page.evaluate(() => window.updates.complete());
+    await page.getByRole('dialog',{name:'安装包已下载完成，是否立即安装？'}).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.updates.installs),[{version:'0.5.0'}]);
+    assert.equal(await page.evaluate(() => window.updates.checks),1);
+  } finally { await page.close(); }
+});
+
+test('点击取消与下载完成交错时回到可下载态', async () => {
+  const page = await browser.newPage();
+  try {
+    await openUpdatePage(page);
+    await page.getByRole('button',{name:'发现新版本 v0.5.0'}).click();
+    await page.getByRole('button',{name:'立即下载更新'}).click();
+    await page.evaluate(() => { window.updates.finishOnCancel = true; });
+    await page.getByRole('button',{name:'取消下载'}).click();
+    await page.getByRole('progressbar').waitFor({state:'hidden'});
+    assert.equal(await page.getByRole('button',{name:'立即下载更新'}).count(),1);
+    assert.equal(await page.getByRole('alert').count(),0);
+  } finally { await page.close(); }
+});
+
+test('取消时清理临时文件失败仍须显示错误', async () => {
+  const page = await browser.newPage();
+  try {
+    await openUpdatePage(page);
+    await page.getByRole('button',{name:'发现新版本 v0.5.0'}).click();
+    await page.getByRole('button',{name:'立即下载更新'}).click();
+    await page.evaluate(() => window.updates.fail('cancelled，清理临时文件失败：拒绝访问'));
+    await page.getByRole('progressbar').waitFor({state:'hidden'});
+    assert.match(await page.getByRole('dialog').innerText(),/清理临时文件失败：拒绝访问/);
+    await page.getByRole('button',{name:'重试下载'}).waitFor();
+  } finally { await page.close(); }
+});
+
 test('检查失败可重新检查，手动检查支持无改动说明的版本', async () => {
   const page = await browser.newPage();
   try {
@@ -997,7 +1050,7 @@ test('检查失败可重新检查，手动检查支持无改动说明的版本',
     await page.getByText('更新检查失败：连接超时').waitFor();
     await page.evaluate(() => {
       window.updates.checkError = '';
-      window.release = {...window.updates.result,notes:'',publishedAt:null};
+      window.release = {...window.updates.result,notes:''};
       window.updates.result = {status:'up-to-date',currentVersion:'0.4.1'};
     });
     await page.getByRole('button',{name:'重新检查'}).click();

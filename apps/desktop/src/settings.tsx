@@ -184,7 +184,7 @@ export function UpdatePanel({update, close}: {update: AppUpdate; close?: () => v
     </>}
     {state.status === 'downloading' && state.cancelError && <p role="alert">取消下载失败：{state.cancelError}</p>}
     {state.status === 'download-error' && <p role="alert">下载更新失败：{state.error}</p>}
-    {ready && <p role="status">安装包已通过 SHA-256 校验。确认后将自动打开安装程序，若 Afterglow 正在运行，将先自动关闭，安装完成后自动重新打开 Afterglow。</p>}
+    {state.status === 'downloaded' && <p role="status">安装包已通过 SHA-256 校验。确认后将自动打开安装程序，若 Afterglow 正在运行，将先自动关闭，安装完成后自动重新打开 Afterglow。</p>}
     {state.status === 'install-error' && <p role="alert">打开安装程序失败：{state.error}</p>}
     {state.status === 'installing' && <p role="status">正在打开安装程序，安装时将自动关闭当前应用并在完成后重新打开…</p>}
     {state.status !== 'installing' && <div className={close ? 'backup-actions justify-end' : 'backup-actions'}>
@@ -198,6 +198,7 @@ export function UpdatePanel({update, close}: {update: AppUpdate; close?: () => v
       {state.status === 'downloading' && <Button variant="outline" disabled={!progress || state.cancelling} onClick={cancel}>
         {state.cancelling ? '正在取消…' : '取消下载'}
       </Button>}
+      {state.status === 'install-error' && <Button variant="outline" onClick={download}>重新下载</Button>}
       {ready && <Button onClick={install}>{state.status === 'install-error' ? '重试安装' : '立即安装'}</Button>}
     </div>}
   </div>;
