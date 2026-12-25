@@ -12,13 +12,17 @@ import { SearchSourceDialog } from './source-settings';
 import { Statistics } from './statistics';
 import { Shelf, type ShelfView } from './shelf';
 import { TitleBar } from './title-bar';
-import { Settings, defaultPreferences, layouts, type Layout, type Preferences, type SettingsOperation, type SettingsSection } from './settings';
+import { Settings, UpdatePanel, defaultPreferences, layouts, type Layout, type Preferences, type SettingsOperation, type SettingsSection } from './settings';
 import {useSync, phases} from './sync-settings';
 import {useAppUpdate} from './update';
 import { isAndroid } from './platform';
 import './style.css';
 
 const pages = {...categories, search: '搜索', statistics: '个人统计'};
+const updateLabels = {
+  available: '发现新版本', downloading: '正在下载', downloaded: '等待安装', installing: '正在安装',
+  'download-error': '下载失败', 'install-error': '安装失败',
+};
 const initialView = {filter:'all', keyword:''};
 const narrowWindow = matchMedia('(max-width:650px)');
 function watchWidth(notify: () => void) {
@@ -29,6 +33,16 @@ type Page = keyof typeof pages;
 type Overlay = {manual: Category; initialTitle?: string} | 'sources' | {workId: number; joined?: boolean; pass?: CompletedPass} | CandidatePanel;
 function App() {
   const update = useAppUpdate();
+  const [showUpdate, setShowUpdate] = useState(false);
+  const updateTrigger = useRef<HTMLButtonElement>(null);
+  const releaseState = 'release' in update.state ? update.state : null;
+  const updateTitle = releaseState && `${updateLabels[releaseState.status]} v${releaseState.release.version}`;
+  const closeUpdate = () => setShowUpdate(false);
+  useEffect(() => {
+    if (update.state.status !== 'downloaded') return;
+    if (document.activeElement === document.body) updateTrigger.current?.focus({preventScroll:true});
+    setShowUpdate(true);
+  }, [update.state.status]);
   const [page, setPage] = useState<Page>('book');
   const [category, setCategory] = useState<Category>('book');
   const [views, setViews] = useState<Partial<Record<Category, ShelfView>>>({});
@@ -169,7 +183,16 @@ function App() {
       {categoryKeys.map(key => sidebarItem(key,pages[key]))}
       <hr/>
       {sidebarItem('search',pages.search)}{sidebarItem('statistics',pages.statistics)}
-    </nav><div className={`mt-auto flex items-center ${collapsed ? 'flex-col' : 'flex-wrap'}`}>{sidebarItem('settings','设置')}{sync.settings?.enabled && <Tooltip.Root>
+    </nav><div className={`mt-auto flex items-center ${collapsed ? 'flex-col' : 'flex-wrap'}`}>
+      {updateTitle && <Tooltip.Root>
+        <Tooltip.Trigger asChild><button type="button" ref={updateTrigger} className="update-trigger" disabled={!!operation}
+          aria-label={updateTitle} aria-haspopup="dialog" onClick={() => setShowUpdate(true)}>
+          <span aria-hidden="true">↑</span>
+          {!collapsed && <span>{updateTitle}</span>}
+        </button></Tooltip.Trigger>
+        {collapsed && <Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={4}>{updateTitle}</Tooltip.Content></Tooltip.Portal>}
+      </Tooltip.Root>}
+      {sidebarItem('settings','设置')}{sync.settings?.enabled && <Tooltip.Root>
       <Tooltip.Trigger asChild><button type="button" disabled={!!operation} aria-label={`同步设置：${phases[phase]}`} onClick={() => {setSection('同步设置'); openSettings();}}>
         {phase === 'error' || phase === 'preview' ? <strong aria-hidden="true" className="text-destructive">!</strong> : phase === 'running' ? <span aria-hidden="true">↻</span> : <span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground"/>}
       </button></Tooltip.Trigger><Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={4}>同步设置：{phases[phase]}</Tooltip.Content></Tooltip.Portal>
@@ -202,6 +225,10 @@ function App() {
       {page === 'search' && settingsReady && <Search back={sourceBack} initialKeyword={searchTerm} category={category} preferences={preferences} rows={rows} libraryReady={!loading && !error} openCandidate={setOverlay} openWork={openWork} reloadLibrary={refresh} manual={(selected,initialTitle) => setOverlay({manual:selected,initialTitle})} collected={async id => {setOverlay({workId:id, joined:true}); await refresh();}}/>}
       {page === 'statistics' && <Statistics timeZone={preferences.timeZone} openWork={openWork} revision={revision.current}/>}
     </main>
+    {showUpdate && updateTitle && !overlay && !operation && <Dialog fallbackFocus={updateTrigger}
+      title={update.state.status === 'downloaded' ? '安装包已下载完成，是否立即安装？' : updateTitle} close={closeUpdate}>
+      <UpdatePanel update={update} close={closeUpdate}/>
+    </Dialog>}
     {overlay && typeof overlay === 'object' && 'manual' in overlay && <Dialog title="手动收藏" close={close}><CollectForm initial={overlay.manual} initialTitle={overlay.initialTitle} cancel={close} saved={selected => {
       close(); navigate(selected);
       setViews(current => ({...current, [selected]:initialView}));

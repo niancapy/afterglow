@@ -155,23 +155,52 @@ function RestoreCollection({refresh}: {refresh: () => Promise<void>}) {
   </section>;
 }
 
-function AppUpdateSettings({update}: {update: AppUpdate}) {
-  const busy = update.status === 'checking' || update.status === 'installing';
-  const message = update.status === 'available' ? `发现新版本 ${update.version}`
-    : update.status === 'up-to-date' ? '当前已是最新版本。'
-    : update.status === 'error' ? `更新检查失败：${update.error}`
-    : update.status === 'checking' ? '正在检查更新…'
-    : update.status === 'installing' ? '正在下载并安装更新，完成后应用会自动重启。' : '';
-  return <section className="settings-block">
-    <h3>应用更新</h3>
-    {message && <p role={update.status === 'error' ? 'alert' : 'status'}>{message}</p>}
-    {update.notes && <p className="update-notes">{update.notes}</p>}
-    {update.progress !== undefined && <progress max="100" value={update.progress} aria-label="更新下载进度"/>}
-    <div className="backup-actions">
-      <Button variant="outline" disabled={busy} onClick={() => void update.check()}>{update.status === 'checking' ? '检查中…' : '检查更新'}</Button>
-      {update.status === 'available' && <Button disabled={busy} onClick={() => void update.install()}>下载并安装</Button>}
-    </div>
-  </section>;
+export function UpdatePanel({update, close}: {update: AppUpdate; close?: () => void}) {
+  const {state, check, download, cancel, install} = update;
+  const release = 'release' in state ? state.release : null;
+  const progress = state.status === 'downloading' ? state.progress : null;
+  const ready = state.status === 'downloaded' || state.status === 'install-error';
+  const canDownload = state.status === 'available' || state.status === 'download-error';
+  return <div className="update-panel">
+    {state.status === 'checking' && <p role="status">正在检查更新…</p>}
+    {state.status === 'up-to-date' && <p role="status">当前已是最新版本 v{state.currentVersion}。</p>}
+    {state.status === 'check-error' && <p role="alert">更新检查失败：{state.error}</p>}
+    {release && <>
+      <p className="flex flex-wrap items-baseline gap-x-3">
+        <span>当前版本 v{release.currentVersion} → <strong>v{release.version}</strong></span>
+        {release.publishedAt && <time className="text-sm text-muted-foreground" dateTime={release.publishedAt}>
+          {new Date(release.publishedAt).toLocaleString('zh-CN', {dateStyle: 'medium', timeStyle: 'short'})} 发布
+        </time>}
+      </p>
+      <div className="update-notes" tabIndex={0} role="region" aria-label="改动说明">
+        <h4 className="mb-1 font-semibold">改动说明</h4>
+        <p>{release.notes.trim() || '本次更新未附带详细说明'}</p>
+      </div>
+    </>}
+    {progress && <>
+      <p role="status">已下载 {(progress.downloaded / 1048576).toFixed(1)} MB
+        {progress.total ? ` · ${Math.floor(progress.downloaded / progress.total * 100)}%` : null}</p>
+      <progress aria-label="更新下载进度" max={progress.total || undefined} value={progress.total ? progress.downloaded : undefined}/>
+    </>}
+    {state.status === 'downloading' && state.cancelError && <p role="alert">取消下载失败：{state.cancelError}</p>}
+    {state.status === 'download-error' && <p role="alert">下载更新失败：{state.error}</p>}
+    {ready && <p role="status">安装包已通过 SHA-256 校验。确认后将自动打开安装程序，若 Afterglow 正在运行，将先自动关闭，安装完成后自动重新打开 Afterglow。</p>}
+    {state.status === 'install-error' && <p role="alert">打开安装程序失败：{state.error}</p>}
+    {state.status === 'installing' && <p role="status">正在打开安装程序，安装时将自动关闭当前应用并在完成后重新打开…</p>}
+    {state.status !== 'installing' && <div className={close ? 'backup-actions justify-end' : 'backup-actions'}>
+      {!close && (!release || canDownload) && <Button variant="outline" disabled={state.status === 'checking'} onClick={check}>
+        {state.status === 'check-error' ? '重新检查' : '检查更新'}
+      </Button>}
+      {close && <Button variant="outline" data-autofocus onClick={close}>
+        {ready ? '稍后安装' : state.status === 'downloading' ? '后台下载' : '稍后'}
+      </Button>}
+      {canDownload && <Button onClick={download}>{state.status === 'download-error' ? '重试下载' : '立即下载更新'}</Button>}
+      {state.status === 'downloading' && <Button variant="outline" disabled={!progress || state.cancelling} onClick={cancel}>
+        {state.cancelling ? '正在取消…' : '取消下载'}
+      </Button>}
+      {ready && <Button onClick={install}>{state.status === 'install-error' ? '重试安装' : '立即安装'}</Button>}
+    </div>}
+  </div>;
 }
 
 const sections = ['布局设置','数据源管理','同步设置','系统设置'] as const;
@@ -260,7 +289,7 @@ export function Settings({value, onChange, back, refresh, section, setSection, s
       </select></label>
       {!feedback.proxy && message}
       <BackupFiles refresh={refresh} timeZone={value.timeZone} operation={operation} setOperation={setOperation}/>
-      {!isAndroid && <AppUpdateSettings update={update}/>}
+      {!isAndroid && <section className="settings-block"><h3>应用更新</h3><UpdatePanel update={update}/></section>}
       <ProxySettings key={JSON.stringify(value.proxy)} value={value.proxy} save={proxy => void save({proxy})}/>
       {feedback.proxy && message}
       {!isAndroid && <>

@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.5",
-    "@tauri-apps/plugin-updater": "^2.14.1",
     "class-variance-authority": "0.7.1",
     "cn": "^0.5.2",
     "radix-ui": "^1.8.1",

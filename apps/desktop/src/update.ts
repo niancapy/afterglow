@@ -1,60 +1,98 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { isTauri } from '@tauri-apps/api/core';
-import type { Update } from '@tauri-apps/plugin-updater';
+import { useCallback, useEffect, useState } from 'react';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { isAndroid } from './platform';
 
-export type AppUpdate = {
-  status: 'idle' | 'checking' | 'up-to-date' | 'available' | 'installing' | 'error';
-  version?: string;
-  date?: string;
-  notes?: string;
-  progress?: number;
-  error?: string;
-  check: () => Promise<void>;
-  install: () => Promise<void>;
+type Release = {
+  currentVersion: string;
+  version: string;
+  notes: string;
+  publishedAt: string | null;
+  releaseUrl: string;
+  assetName: string;
+  assetSize: number | null;
+  sha256: string;
 };
 
-export function useAppUpdate(): AppUpdate {
-  const updateRef = useRef<Update | null>(null);
-  const [state, setState] = useState<Omit<AppUpdate, 'check' | 'install'>>({status: 'idle'});
+export type UpdateCheckResult =
+  | {status: 'up-to-date'; currentVersion: string}
+  | ({status: 'available'} & Release);
+
+type Progress = {version: string; downloaded: number; total: number | null};
+type DownloadedUpdate = {version: string; assetName: string; filePath: string; sha256: string; size: number};
+
+type UpdateState =
+  | {status: 'idle' | 'checking'}
+  | {status: 'up-to-date'; currentVersion: string}
+  | {status: 'check-error'; error: string}
+  | {status: 'available'; release: Release}
+  | {status: 'downloading'; release: Release; progress: Progress | null; cancelling?: boolean; cancelError?: string}
+  | {status: 'download-error'; release: Release; error: string}
+  | {status: 'downloaded' | 'installing'; release: Release; downloaded: DownloadedUpdate}
+  | {status: 'install-error'; release: Release; downloaded: DownloadedUpdate; error: string};
+
+export type AppUpdate = ReturnType<typeof useAppUpdate>;
+
+export function useAppUpdate() {
+  const [state, setState] = useState<UpdateState>({status: 'idle'});
 
   const check = useCallback(async () => {
     if (isAndroid || !isTauri()) return;
     setState({status: 'checking'});
     try {
-      const {check: checkUpdate} = await import('@tauri-apps/plugin-updater');
-      const update = await checkUpdate();
-      await updateRef.current?.close();
-      updateRef.current = update;
-      setState(update ? {status: 'available', version: update.version, date: update.date, notes: update.body} : {status: 'up-to-date'});
+      const result = await invoke<UpdateCheckResult>('check_app_update');
+      setState(result.status === 'available' ? {status: 'available', release: result} : result);
     } catch (error) {
-      setState({status: 'error', error: String(error)});
+      setState({status: 'check-error', error: String(error)});
     }
   }, []);
 
-  const install = useCallback(async () => {
-    const update = updateRef.current;
-    if (!update) return;
-    setState(current => ({...current, status: 'installing', progress: 0, error: undefined}));
-    let downloaded = 0;
-    let contentLength: number | undefined;
+  useEffect(() => { void check(); }, [check]);
+
+  async function download() {
+    if (state.status !== 'available' && state.status !== 'download-error') return;
+    const {release} = state;
+    const {version} = release;
+    setState({status: 'downloading', release, progress: null});
+    let unlisten: UnlistenFn | undefined;
     try {
-      await update.downloadAndInstall(event => {
-        if (event.event === 'Started') contentLength = event.data.contentLength;
-        if (event.event === 'Progress') {
-          downloaded += event.data.chunkLength;
-          setState(current => ({...current, progress: contentLength ? downloaded / contentLength * 100 : undefined}));
-        }
-      }, {restartAfterInstall: true});
+      unlisten = await listen<Progress>('afterglow-update-progress', ({payload}) => {
+        if (payload.version !== version) return;
+        setState(current => current.status === 'downloading' ? {...current, progress: payload} : current);
+      });
+      setState({status: 'downloading', release, progress: {version, downloaded: 0, total: release.assetSize}});
+      const downloaded = await invoke<DownloadedUpdate>('download_app_update', {version});
+      setState({status: 'downloaded', release, downloaded});
     } catch (error) {
-      setState(current => ({...current, status: 'error', error: String(error)}));
+      const message = String(error);
+      setState(message.includes('cancelled') ? {status: 'available', release}
+        : {status: 'download-error', release, error: message});
+    } finally {
+      unlisten?.();
     }
-  }, []);
+  }
 
-  useEffect(() => {
-    void check();
-    return () => { void updateRef.current?.close(); };
-  }, [check]);
+  async function cancel() {
+    if (state.status !== 'downloading' || !state.progress || state.cancelling) return;
+    setState({...state, cancelling: true, cancelError: undefined});
+    try {
+      await invoke<void>('cancel_app_update_download');
+    } catch (error) {
+      setState(current => current.status === 'downloading' && current.cancelling
+        ? {...current, cancelling: false, cancelError: String(error)} : current);
+    }
+  }
 
-  return {...state, check, install};
+  async function install() {
+    if (state.status !== 'downloaded' && state.status !== 'install-error') return;
+    const {release, downloaded} = state;
+    setState({status: 'installing', release, downloaded});
+    try {
+      await invoke<void>('install_app_update', {version: downloaded.version});
+    } catch (error) {
+      setState({status: 'install-error', release, downloaded, error: String(error)});
+    }
+  }
+
+  return {state, check, download, cancel, install};
 }

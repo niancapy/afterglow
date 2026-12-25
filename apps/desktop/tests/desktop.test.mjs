@@ -802,7 +802,7 @@ test('侧栏折叠后悬停半秒提示全名，标题栏控制当前窗口', as
         if (command === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai'};
         if (command === 'list_library') return {rows:[],issues:[]};
         if (command === 'plugin:window|is_maximized') return maximized;
-        if (command === 'plugin:updater|check') return null;
+        if (command === 'check_app_update') return {status:'up-to-date',currentVersion:'0.4.1'};
         if (command === 'get_sync_settings') return {enabled:false,target:null,hasSecret:false,encrypted:false};
         if (command === 'get_sync_status') return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
         window.actions.push(command);
@@ -827,32 +827,200 @@ test('侧栏折叠后悬停半秒提示全名，标题栏控制当前窗口', as
   } finally { await page.close(); }
 });
 
-test('Windows 启动时检查更新并可下载安装', async () => {
+async function openUpdatePage(page, checkError = '') {
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(error => {
+    window.isTauri = true;
+    const release = {
+      status:'available', currentVersion:'0.4.1', version:'0.5.0', notes:'修复书架滚动\n新增导入预览',
+      publishedAt:'2026-12-21T08:00:00Z', releaseUrl:'https://example.org/releases/v0.5.0',
+      assetName:'Afterglow_0.5.0_windows_x64.exe', assetSize:4194304, sha256:'a'.repeat(64),
+    };
+    const callbacks = new Map();
+    let id = 0;
+    const mock = window.updates = {
+      checks:0, downloads:[], installs:[], checkError:error, result:release,
+      progress(payload) {
+        callbacks.get(mock.listener)({event:'afterglow-update-progress', id:mock.listener, payload});
+      },
+    };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener:(_, listener) => callbacks.delete(listener),
+    };
+    window.__TAURI_INTERNALS__ = {
+      metadata:{currentWindow:{label:'main'}},
+      transformCallback(callback) {
+        callbacks.set(++id,callback);
+        return id;
+      },
+      async invoke(command,args) {
+        if (command === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai',proxy:{mode:'system'}};
+        if (command === 'list_library') return {rows:[],issues:[]};
+        if (command === 'plugin:window|is_maximized') return false;
+        if (command === 'get_sync_settings') return {enabled:false,target:null,hasSecret:false,encrypted:false};
+        if (command === 'get_sync_status') return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
+        if (command === 'check_app_update') {
+          mock.checks++;
+          if (mock.checkError) throw mock.checkError;
+          return mock.result;
+        }
+        if (command === 'plugin:event|listen' && args.event === 'afterglow-update-progress') {
+          mock.listener = args.handler;
+          return args.handler;
+        }
+        if (command === 'plugin:event|unlisten') {
+          mock.unlistened = args.event;
+          return;
+        }
+        if (command === 'download_app_update') {
+          mock.downloads.push(args);
+          return new Promise((resolve,reject) => {
+            mock.complete = () => resolve({
+              version:'0.5.0',assetName:release.assetName,filePath:'C:/Temp/update.exe',sha256:release.sha256,size:4194304,
+            });
+            mock.fail = reject;
+          });
+        }
+        if (command === 'cancel_app_update_download') return mock.fail('download cancelled');
+        if (command === 'install_app_update') {
+          mock.installs.push(args);
+          if (mock.installError) throw mock.installError;
+          return;
+        }
+        throw Error(`Unexpected command ${command}`);
+      },
+    };
+  },checkError);
+  await page.goto(origin);
+}
+
+test('Windows 启动提醒展示版本与改动，下载后确认才启动安装程序', async () => {
+  const page = await browser.newPage({viewport:{width:720,height:480}});
+  try {
+    await openUpdatePage(page);
+    const trigger = page.getByRole('button',{name:'发现新版本 v0.5.0'});
+    const dialog = page.getByRole('dialog');
+    await trigger.click();
+    await dialog.getByText('当前版本 v0.4.1 → v0.5.0').waitFor();
+    assert.equal(await dialog.locator('time').getAttribute('datetime'),'2026-12-21T08:00:00Z');
+    assert.match(await dialog.getByRole('region',{name:'改动说明'}).innerText(),/修复书架滚动\n新增导入预览/);
+    await page.keyboard.press('Escape');
+    assert.ok(await trigger.evaluate(button => button === document.activeElement));
+    await trigger.click();
+    await dialog.getByRole('button',{name:'稍后'}).click();
+    await trigger.click();
+    await dialog.getByRole('button',{name:'立即下载更新'}).click();
+    await page.evaluate(() => {
+      window.updates.progress({version:'0.5.0',downloaded:1048576,total:4194304});
+      window.updates.progress({version:'0.6.0',downloaded:4194304,total:4194304});
+    });
+    await dialog.getByText('已下载 1.0 MB · 25%').waitFor();
+    assert.equal(await dialog.getByRole('progressbar').evaluate(bar => bar.position),0.25);
+    assert.deepEqual(await page.evaluate(() => window.updates.downloads),[{version:'0.5.0'}]);
+    await page.evaluate(() => window.updates.complete());
+    await page.getByRole('dialog',{name:'安装包已下载完成，是否立即安装？'}).waitFor();
+    await dialog.getByText(/SHA-256.*自动关闭.*自动重新打开 Afterglow/).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.updates.installs),[]);
+    assert.equal(await page.evaluate(() => window.updates.unlistened),'afterglow-update-progress');
+    await dialog.getByRole('button',{name:'立即安装'}).click();
+    await dialog.getByText(/正在打开安装程序，安装时将自动关闭当前应用并在完成后重新打开/).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.updates.installs),[{version:'0.5.0'}]);
+  } finally { await page.close(); }
+});
+
+test('后台下载完成时等待手动收藏弹窗关闭再询问安装', async () => {
   const page = await browser.newPage();
   try {
-    await page.addInitScript(() => {
-      window.isTauri = true;
-      window.installs = 0;
-      window.__TAURI_INTERNALS__ = {
-        metadata:{currentWindow:{label:'main'}}, transformCallback:() => 1, invoke: async command => {
-          if (command === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai',proxy:{mode:'system'}};
-          if (command === 'list_library') return {rows:[],issues:[]};
-          if (command === 'plugin:window|is_maximized') return false;
-          if (command === 'get_sync_settings') return {enabled:false,target:null,hasSecret:false,encrypted:false};
-          if (command === 'get_sync_status') return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
-          if (command === 'plugin:updater|check') return {rid:1,currentVersion:'0.4.0',version:'0.4.1',date:'2026-12-21T00:00:00Z',body:'修复与更新支持'};
-          if (command === 'plugin:updater|download_and_install') { window.installs++; return; }
-          throw Error(`Unexpected command ${command}`);
-        },
-      };
-    });
-    await page.goto(origin);
-    await page.getByRole('button',{name:'设置'}).click();
+    await openUpdatePage(page);
+    const button = name => page.getByRole('button',{name,exact:true});
+    await button('发现新版本 v0.5.0').click();
+    await button('立即下载更新').click();
+    await button('后台下载').click();
+    await button('手动收藏').click();
+    await page.evaluate(() => window.updates.complete());
+    await page.locator('button[aria-label="等待安装 v0.5.0"]').waitFor();
+    assert.equal(await page.locator('dialog[open]').count(),1);
+    await page.getByRole('dialog',{name:'手动收藏'}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog',{name:'安装包已下载完成，是否立即安装？'}).waitFor();
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await page.evaluate(() => window.updates.installs),[]);
+  } finally { await page.close(); }
+});
+
+test('设置与弹窗共享下载进度，取消、校验失败、稍后安装和安装失败均可独立恢复', async () => {
+  const page = await browser.newPage();
+  try {
+    await openUpdatePage(page);
+    const button = name => page.getByRole('button',{name,exact:true});
+    await button('发现新版本 v0.5.0').click();
+    await button('立即下载更新').click();
+    await button('后台下载').click();
+    await button('设置').click();
+    await button('系统设置').click();
+    await page.evaluate(() => window.updates.progress({version:'0.5.0',downloaded:1572864,total:null}));
+    await page.getByText('已下载 1.5 MB',{exact:true}).waitFor();
+    await button('取消下载').click();
+    await button('立即下载更新').waitFor();
+    assert.equal(await page.getByRole('alert').count(),0);
+    await button('立即下载更新').click();
+    await page.evaluate(() => window.updates.fail('SHA-256 校验不一致'));
+    assert.equal(await page.getByRole('alert').innerText(),'下载更新失败：SHA-256 校验不一致');
+    assert.equal(await page.getByText(/更新检查失败/).count(),0);
+    await page.getByText(/修复书架滚动/).waitFor();
+    await button('重试下载').click();
+    await page.evaluate(() => window.updates.complete());
+    const dialog = page.getByRole('dialog',{name:'安装包已下载完成，是否立即安装？'});
+    await dialog.getByRole('button',{name:'稍后安装'}).click();
+    assert.ok(await button('等待安装 v0.5.0').evaluate(element => element === document.activeElement));
+    await button('等待安装 v0.5.0').click();
+    await dialog.getByRole('button',{name:'稍后安装'}).click();
+    assert.deepEqual(await page.evaluate(() => window.updates.installs),[]);
+    await page.evaluate(() => { window.updates.installError = '拒绝访问'; });
+    await button('立即安装').click();
+    await page.getByText('打开安装程序失败：拒绝访问').waitFor();
+    await page.evaluate(() => { window.updates.installError = ''; });
+    await button('重试安装').click();
+    await page.getByText(/正在打开安装程序/).waitFor();
+    assert.equal(await page.evaluate(() => window.updates.checks),1);
+    assert.deepEqual(await page.evaluate(() => window.updates.downloads),[{version:'0.5.0'},{version:'0.5.0'},{version:'0.5.0'}]);
+    assert.deepEqual(await page.evaluate(() => window.updates.installs),[{version:'0.5.0'},{version:'0.5.0'}]);
+  } finally { await page.close(); }
+});
+
+test('检查失败可重新检查，手动检查支持无改动说明的版本', async () => {
+  const page = await browser.newPage();
+  try {
+    await openUpdatePage(page,'连接超时');
+    await page.getByRole('button',{name:'设置',exact:true}).click();
     await page.getByRole('button',{name:'系统设置'}).click();
-    await page.getByText('发现新版本 0.4.1',{exact:true}).waitFor();
-    await page.getByText('修复与更新支持',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'下载并安装'}).click();
-    await page.waitForFunction(() => window.installs === 1);
+    await page.getByText('更新检查失败：连接超时').waitFor();
+    await page.evaluate(() => {
+      window.updates.checkError = '';
+      window.release = {...window.updates.result,notes:'',publishedAt:null};
+      window.updates.result = {status:'up-to-date',currentVersion:'0.4.1'};
+    });
+    await page.getByRole('button',{name:'重新检查'}).click();
+    await page.getByText('当前已是最新版本 v0.4.1。').waitFor();
+    await page.evaluate(() => { window.updates.result = window.release; });
+    await page.getByRole('button',{name:'检查更新'}).click();
+    await page.getByText('本次更新未附带详细说明').waitFor();
+    await page.getByRole('button',{name:'立即下载更新'}).waitFor();
+  } finally { await page.close(); }
+});
+
+test('Android 在宿主中启动也不检查更新，主界面与系统设置都隐藏更新入口', async () => {
+  const page = await browser.newPage({
+    userAgent:'Mozilla/5.0 (Linux; Android 15) Mobile', isMobile:true, hasTouch:true, viewport:{width:320,height:640},
+  });
+  try {
+    await openUpdatePage(page);
+    await page.getByRole('button',{name:'设置',exact:true}).tap();
+    await page.getByRole('button',{name:'系统与备份'}).tap();
+    await page.getByRole('heading',{name:'收藏备份'}).waitFor();
+    assert.equal(await page.getByRole('heading',{name:'应用更新'}).count(),0);
+    assert.equal(await page.getByRole('button',{name:/发现新版本|检查更新|下载更新|立即安装/}).count(),0);
+    assert.equal(await page.evaluate(() => window.updates.checks),0);
   } finally { await page.close(); }
 });
 
