@@ -21,7 +21,6 @@
 | `Afterglow_<ver>_android_arm64.apk` | ARM64 手机和平板（`arm64-v8a`） |
 | `Afterglow_<ver>_android_x64.apk` | `x86_64` 设备和模拟器 |
 | `Afterglow_<ver>_android_universal.apk` | 同时支持上述两种 Android 架构，架构不确定时选此包 |
-| `latest.json` | Windows 自动更新清单，按架构选择标准包。每个 Windows 安装包都附有同名 `.sig` 签名 |
 | `SHA256SUMS.txt` | 核验本次发布的所有 EXE 和 APK 的 SHA-256 |
 
 ![Windows 书架按想读和在读分组，显示版本、阅读进度与最近感想](docs/images/bookshelf.png)
@@ -66,7 +65,13 @@ Windows 可在「设置 → 同步设置」配置自己的 Git、WebDAV 或 S3 �
 - 同步前显示记录和图片大小，超过单项或总量上限时阻止同步并保留本地收藏。
 - 同步冲突细化到记录字段，支持中断恢复、共同基线校验和过期预览保护。
 - 备份导入先校验并预览，已有收藏可选择保留本机或采用备份版本，导入失败时保留原数据。
-- Windows 启动时自动检查更新，可在「设置 → 系统设置」下载、安装并自动重启。更新安装沿用原有安装位置。
+
+## Windows 自动更新
+
+余韵启动时从 GitHub Releases 检查更新，发现新版本后在弹窗中展示发布说明。你也可以在「设置 → 系统设置」手动检查。
+
+余韵按架构下载标准包，使用同一版本的 `SHA256SUMS.txt` 核对 SHA-256。校验通过并经你确认后，余韵打开安装包。安装程序会自动关闭余韵，安装完成后重新打开。
+
 ## 备份与换机
 
 ### 手机与电脑互转
@@ -121,7 +126,7 @@ npm run desktop
 
 打包命令均使用 PowerShell 7，输出在 `src-tauri/target/release/bundle/nsis/`。同一目录下请依次构建标准包和离线包。
 
-Windows 更新包必须使用同一组 Tauri 签名密钥。构建脚本会优先读取 `TAURI_SIGNING_PRIVATE_KEY` 或 `TAURI_SIGNING_PRIVATE_KEY_PATH`，没有设置时会使用用户目录下的 `~/.afterglow/updater.key`。私钥和口令请保存在仓库外，首次生成后在每次发布时复用同一组密钥。发布工作流汇总两种架构的标准包和签名，生成统一的 `latest.json`。
+Windows 本地打包无需私钥。发布时，GitHub Actions 汇总两种架构的安装包并生成校验清单。
 
 ### 构建 Android 安装包
 
@@ -154,27 +159,27 @@ npm run android -- --debug
 
 推送到 `main` 或向 `main` 提交拉取请求时，[CI](.github/workflows/ci.yml) 在 `windows-latest`（x64）和 `windows-11-arm`（ARM64）上分别执行完整离线验收，在 Ubuntu 24.04 上构建 Android ARM64 调试包。CI 也可手动运行或由 Release 调用，无需配置 Secrets。
 
-推送与仓库版本一致的 `vX.Y.Z` 标签后，[Release](.github/workflows/release.yml) 会校验版本，在同一提交上通过 CI 后再打包。两个 Windows 任务分别验签。Android 任务逐包核对包名、版本和 ABI，配置签名后再对齐、签名并验签。
+推送与仓库版本一致的 `vX.Y.Z` 标签后，[Release](.github/workflows/release.yml) 会校验版本，在同一提交上通过 CI 后再打包。两个 Windows 任务分别核对安装包名称和 MZ 文件头。Android 任务逐包核对包名、版本和 ABI，配置签名后再对齐、签名并验签。
 
-只有 `publish-release` 具有仓库写权限。它合成并复验双架构 `latest.json`，按文件名排序生成 `SHA256SUMS.txt`，将 8 件资产（含已签名 Android 包时共 11 件）上传到草稿，发布前后均核对完整文件集合。带预发布后缀的标签（如 `vX.Y.Z-rc.1`）会标记为预发布，稳定版保留 Latest。
+只有 `publish-release` 具有仓库写权限。它按文件名排序生成 `SHA256SUMS.txt`，逐个重算 EXE 和 APK 的 SHA-256 并与清单核对。默认发布 3 个 Windows 安装包和 1 份清单，共 4 件。加上 3 个已签名的 Android 安装包时共 7 件。
+
+工作流先创建草稿，将本次提交标题和 GitHub 自动生成的发布说明写入正文。上传后核对正文和完整资产集合，通过后才公开，再回读核验。带预发布后缀的标签（如 `vX.Y.Z-rc.1`）会标记为预发布，稳定版保留 Latest。
 
 在 **Actions → Release → Run workflow** 选择要构建的分支或标签。默认仅演练，构建产物可在本次运行的 Artifacts 下载。`tag` 留空时使用仓库版本，填写时须与版本匹配。勾选 `publish_release` 才会手动发布，缺少对应标签时将从本次构建的提交创建。失败后可重跑并更新同名草稿，已公开的版本会阻止覆盖。
 
 | Artifact | 文件 |
 | --- | --- |
-| `windows-x64-release-assets` | x64 标准包、离线包和各自的 `.sig` |
-| `windows-arm64-release-assets` | ARM64 标准包和对应的 `.sig` |
+| `windows-x64-release-assets` | x64 标准包和离线包 |
+| `windows-arm64-release-assets` | ARM64 标准包 |
 | `android-release-assets` | 已签名的 arm64、x64 和 universal APK |
 | `android-unsigned-artifact` | 三个 `Afterglow_<ver>_android_<arch>-unsigned.apk`，仅保留在本次 Actions 运行中 |
 
 ### 发布密钥
 
-在仓库 **Settings → Secrets and variables → Actions** 添加下列 Repository secrets。演练和正式发布使用相同的签名配置。
+**Windows 发版无需配置任何 Secrets。** 仅在需要公开发布已签名的 Android APK 时，才需在仓库 **Settings → Secrets and variables → Actions** 添加下列四项签名密钥配置。证书指纹可选。演练和正式发布使用相同的签名配置。
 
 | Secret | 用途 |
 | --- | --- |
-| `TAURI_SIGNING_PRIVATE_KEY` | 必填，填入与 `tauri.conf.json` 中更新公钥配对的 Tauri 私钥文件的 Base64 原文，允许换行 |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 私钥加密时填写口令 |
 | `ANDROID_KEYSTORE_BASE64` | Android 签名密钥库文件的单行 Base64 编码 |
 | `ANDROID_KEYSTORE_PASSWORD` | 密钥库口令 |
 | `ANDROID_KEY_ALIAS` | 签名密钥别名 |

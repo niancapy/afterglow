@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { machine, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -9,7 +8,6 @@ import { validateVersion } from './check-release-version.mjs';
 
 const tools = import.meta.dirname;
 const check = join(tools, 'check-release-version.mjs');
-const assemble = join(tools, 'assemble-latest-json.mjs');
 const verify = join(tools, 'verify-windows-release.mjs');
 const version = '1.2.3-rc.1';
 
@@ -85,190 +83,94 @@ test('prerelease versions agree independently of afterglow-store', t => {
   run([script], /Invalid Android versionCode/);
 });
 
-const base64 = data => Buffer.from(data).toString('base64');
-
 const standard = 'Afterglow_1.2.3-rc.1_windows_x64-standard-setup.exe';
 const offline = 'Afterglow_1.2.3-rc.1_windows_x64-offline-setup.exe';
 const arm = 'Afterglow_1.2.3-rc.1_windows_arm64-standard-setup.exe';
 const armOffline = 'Afterglow_1.2.3-rc.1_windows_arm64-offline-setup.exe';
-const sourceNames = {
-  [standard]: 'Afterglow_1.2.3-rc.1_x64-setup.exe',
-  [offline]: 'Afterglow_1.2.3-rc.1_x64-setup.exe',
-  [arm]: 'Afterglow_1.2.3-rc.1_arm64-setup.exe',
-};
+const apk = 'Afterglow_1.2.3-rc.1_android_arm64.apk';
+const checksums = [
+  'e18eec4eaa67bf561f18a1a36eacf06a395839b73a3797598b7276f35d4c132a  ' + arm,
+  'fd47ea4c6a62cded6b52256c01d6c5dd893c8d03ada2af150b84f74eef7a975b  ' + offline,
+  'a7e6259e48f02435c45feb2c895c77c1cdb7550822f41ed3162e264076b1d4d8  ' + standard,
+];
+const apkSum = 'dd37c2d7274f7ea982cb83390c36918fee9ce8889073c44b68cdc00bdb8c3e04  ' + apk;
 
-function release(t, arch = 'all', signedVersion = version) {
+function release(t, arch) {
   const dir = temporaryDir(t);
-  const config = join(dir, 'tauri.conf.json');
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-  const id = randomBytes(8);
-  function writeKey(key, keyId = id) {
-    const raw = Buffer.from(key.export({ format: 'jwk' }).x, 'base64url');
-    const packet = Buffer.concat([Buffer.from('Ed'), keyId, raw]);
-    const pubkey = base64('untrusted comment: test key\n' + base64(packet) + '\n');
-    writeFileSync(config, JSON.stringify({ plugins: { updater: { pubkey } } }));
+  const write = (name, content) => writeFileSync(join(dir, name), content);
+  if (arch !== 'arm64') {
+    write(standard, 'MZstandard');
+    write(offline, 'MZoffline');
   }
-  writeKey(publicKey);
-  const installers = arch === 'arm64' ? [arm] : [standard, offline];
-  if (arch === 'all') installers.push(arm);
-  for (const file of installers) {
-    const algorithm = file === offline ? 'Ed' : 'ED';
-    const data = randomBytes(64);
-    const signed = algorithm === 'ED' ? createHash('blake2b512').update(data).digest() : data;
-    const sig = sign(null, signed, privateKey);
-    const packet = Buffer.concat([Buffer.from(algorithm), id, sig]);
-    const comment = 'timestamp:1234\tfile:' + sourceNames[file] + (algorithm === 'ED' ? '\tversion:' + signedVersion : '');
-    const global = sign(null, Buffer.concat([sig, Buffer.from(comment)]), privateKey);
-    const text = ['untrusted comment: test', base64(packet), 'trusted comment: ' + comment, base64(global), ''].join('\n');
-    writeFileSync(join(dir, file), data);
-    writeFileSync(join(dir, file + '.sig'), base64(text) + '\n');
-  }
-  const platforms = {};
-  if (arch !== 'arm64') platforms['windows-x86_64'] = {
-    url: 'https://github.com/niancapy/afterglow/releases/download/v1.2.3-rc.1/Afterglow_1.2.3-rc.1_windows_x64-standard-setup.exe',
-    signature: readFileSync(join(dir, standard + '.sig'), 'utf8').trim(),
-  };
-  if (arch !== 'x64') platforms['windows-aarch64'] = {
-    url: 'https://github.com/niancapy/afterglow/releases/download/v1.2.3-rc.1/Afterglow_1.2.3-rc.1_windows_arm64-standard-setup.exe',
-    signature: readFileSync(join(dir, arm + '.sig'), 'utf8').trim(),
-  };
-  const manifest = { version, platforms };
-  const latest = join(dir, 'latest.json');
-  const verifyArgs = [verify, '--dir', dir, '--version', version, '--arch', arch, '--pubkey-file', config];
-  function checkBundle(error) {
-    writeFileSync(latest, JSON.stringify(manifest));
-    run(verifyArgs, error);
-  }
-  const assembleArgs = [assemble, '--dir', dir, '--version', version, '--out', latest];
-  return { dir, latest, assembleArgs, verifyArgs, checkBundle, writeKey, publicKey, manifest, platforms };
+  if (arch !== 'x64') write(arm, 'MZarm64');
+  if (arch === 'all') write('SHA256SUMS.txt', checksums.join('\n') + '\n');
+  const verifyFiles = error => run([verify, '--dir', dir, '--version', version, '--arch', arch], error);
+  return { dir, write, verifyFiles };
 }
 
-test('assemble pins both standard installers, strips signature whitespace and preserves release metadata', t => {
-  const { latest, assembleArgs, verifyArgs, platforms } = release(t);
-  const pub_date = '2026-12-25T10:00:00Z';
-  run([...assembleArgs, '--require-platforms', 'windows-x86_64,windows-aarch64', '--notes', '多架构', '--pub-date', pub_date]);
-  assert.deepEqual(JSON.parse(readFileSync(latest)), { version, notes: '多架构', pub_date, platforms });
-  run(verifyArgs);
-  run([...assembleArgs, '--pub-date', 'invalid'], /Invalid --pub-date/);
+test('x64 requires two non-empty MZ installers and rejects legacy updater files', t => {
+  const { dir, write, verifyFiles } = release(t, 'x64');
+  assert.equal(verifyFiles(), 'Verified Windows release 1.2.3-rc.1 (x64)');
+  for (const file of [standard + '.sig', 'latest.json']) {
+    write(file, 'obsolete');
+    verifyFiles(/Unexpected release file/);
+    rmSync(join(dir, file));
+  }
+  write(standard, 'not an installer');
+  verifyFiles(/Invalid MZ header: .*x64-standard/);
+  write(standard, 'MZstandard');
+  write(offline, '');
+  verifyFiles(/Empty release file: .*x64-offline/);
+  rmSync(join(dir, offline));
+  verifyFiles(/Missing release file: .*x64-offline/);
 });
 
-test('assemble requires complete signed pairs and all requested platforms', t => {
-  const { dir, latest, assembleArgs, platforms } = release(t, 'x64');
-  run(assembleArgs);
-  assert.deepEqual(JSON.parse(readFileSync(latest)).platforms, platforms);
-  run([...assembleArgs, '--require-platforms', 'windows-x86_64,windows-aarch64'], /Missing required platform: windows-aarch64/);
-  const signature = join(dir, standard + '.sig');
-  writeFileSync(signature, ' \r\n');
-  run(assembleArgs, /Empty signature.*x64-standard/);
-  rmSync(signature);
-  run(assembleArgs, /ENOENT.*x64-standard-setup.exe.sig/);
-  rmSync(join(dir, standard));
-  run(assembleArgs, /No signed standard installers/);
+test('arm64 requires only the standard installer and forbids offline bundles', t => {
+  const { write, verifyFiles } = release(t, 'arm64');
+  assert.equal(verifyFiles(), 'Verified Windows release 1.2.3-rc.1 (arm64)');
+  write(arm, 'M');
+  verifyFiles(/Invalid MZ header: .*arm64-standard/);
+  write(arm, 'MZarm64');
+  write(armOffline, 'MZoffline');
+  verifyFiles(/Unexpected release file: .*arm64-offline/);
 });
 
-test('assemble and verify reject dates the updater cannot parse', t => {
-  const { assembleArgs, manifest, checkBundle } = release(t);
-  manifest.pub_date = '2026-12-25T12:34:56.1234567+08:00';
-  checkBundle();
-  for (const date of ['2026-12-25', '2026-12-25T12:34:56', '2026-02-30T12:34:56Z']) {
-    run([...assembleArgs, '--pub-date', date], /Invalid --pub-date/);
-    manifest.pub_date = date;
-    checkBundle(/Invalid --pub-date/);
+test('all recomputes every installer checksum and includes optional APKs', t => {
+  const { write, verifyFiles } = release(t, 'all');
+  assert.equal(verifyFiles(), 'Verified Windows release 1.2.3-rc.1 (all)');
+  write(apk, 'apk');
+  verifyFiles(/Missing SHA256SUMS.txt entry: .*android_arm64/);
+  write('SHA256SUMS.txt', [apkSum, ...checksums].join('\r\n'));
+  assert.equal(verifyFiles(), 'Verified Windows release 1.2.3-rc.1 (all)');
+  for (const [file, content] of [[standard, 'MZstandard'], [offline, 'MZoffline'], [arm, 'MZarm64'], [apk, 'apk']]) {
+    write(file, content.slice(0, -1) + '!');
+    verifyFiles(/SHA-256 mismatch/);
+    write(file, content);
+  }
+  write(arm, 'NZarm64');
+  verifyFiles(/Invalid MZ header: .*arm64-standard/);
+});
+
+test('all requires exact, unique SHA256SUMS.txt entries with two spaces', t => {
+  const { dir, write, verifyFiles } = release(t, 'all');
+  rmSync(join(dir, 'SHA256SUMS.txt'));
+  verifyFiles(/ENOENT.*SHA256SUMS.txt/);
+  write('SHA256SUMS.txt', checksums.slice(1).join('\n'));
+  verifyFiles(/Missing SHA256SUMS.txt entry: .*arm64-standard/);
+  write('SHA256SUMS.txt', [...checksums, checksums[0]].join('\n'));
+  verifyFiles(/Duplicate SHA256SUMS.txt entry/);
+  write('SHA256SUMS.txt', [apkSum, ...checksums].join('\n'));
+  verifyFiles(/Unexpected SHA256SUMS.txt entry/);
+  for (const line of [checksums[0].slice(1), checksums[0].replace(/^./, 'g'), checksums[0].replace('  ', ' ')]) {
+    write('SHA256SUMS.txt', [line, ...checksums.slice(1)].join('\n'));
+    verifyFiles(/Invalid SHA256SUMS.txt line/);
   }
 });
 
-for (const arch of ['x64', 'arm64', 'all']) {
-  test(`verify ${arch} checks exactly the required manifest platforms and authenticates every installer`, t => {
-    const { dir, checkBundle, platforms } = release(t, arch);
-    checkBundle();
-    const files = arch === 'all' ? [standard, offline, arm] : arch === 'x64' ? [standard, offline] : [arm];
-    for (const name of files) {
-      const file = join(dir, name);
-      const original = readFileSync(file);
-      writeFileSync(file, 'tampered');
-      checkBundle(/Invalid installer signature/);
-      rmSync(file);
-      checkBundle(/ENOENT/);
-      writeFileSync(file, original);
-    }
-    if (arch === 'all') delete platforms['windows-aarch64'];
-    else platforms.extra = {};
-    checkBundle(/latest.json platforms/);
-  });
-}
-
-test('reject ARM64 offline bundles and unsupported architectures', t => {
-  const { dir, checkBundle, verifyArgs } = release(t, 'arm64');
-  writeFileSync(join(dir, armOffline), 'invalid');
-  checkBundle(/Unsupported ARM64 offline installer/);
-  run([...verifyArgs, '--arch', 'x86'], /Expected --arch/);
-});
-
-test('reject swapped signatures even when the manifest matches the swapped files', t => {
-  const { dir, platforms, checkBundle } = release(t);
-  const x64 = platforms['windows-x86_64'];
-  const arm64 = platforms['windows-aarch64'];
-  [x64.signature, arm64.signature] = [arm64.signature, x64.signature];
-  checkBundle(/latest.json signature mismatch/);
-  writeFileSync(join(dir, standard + '.sig'), x64.signature);
-  writeFileSync(join(dir, arm + '.sig'), arm64.signature);
-  checkBundle(/Invalid installer signature/);
-});
-
-test('reject an intact x64 installer and signature staged as ARM64 before publication', t => {
-  const { dir, assembleArgs, verifyArgs } = release(t);
-  for (const suffix of ['', '.sig']) copyFileSync(join(dir, standard + suffix), join(dir, arm + suffix));
-  run([...assembleArgs, '--require-platforms', 'windows-x86_64,windows-aarch64']);
-  run(verifyArgs, /Signed filename mismatch.*arm64-standard/);
-});
-
-test('reject missing ARM64 signature while x64 remains complete', t => {
-  const { dir, checkBundle } = release(t);
-  checkBundle();
-  rmSync(join(dir, arm + '.sig'));
-  checkBundle(/ENOENT.*arm64-standard-setup.exe.sig/);
-});
-
-test('reject an installer signed for a different version even with a matching manifest', t => {
-  release(t, 'all', '1.2.2').checkBundle(/Signed version mismatch/);
-});
-
-test('reject wrong public key, key ID or trusted comment', t => {
-  const { dir, checkBundle, writeKey, publicKey } = release(t);
-  writeKey(generateKeyPairSync('ed25519').publicKey);
-  checkBundle(/Invalid trusted comment signature/);
-  writeKey(publicKey, randomBytes(8));
-  checkBundle(/Key ID mismatch/);
-  writeKey(publicKey);
-  const file = join(dir, offline + '.sig');
-  const text = Buffer.from(readFileSync(file, 'utf8'), 'base64').toString();
-  writeFileSync(file, base64(text.replace('timestamp:1234', 'timestamp:5678')));
-  checkBundle(/Invalid trusted comment signature/);
-});
-
-test('latest.json pins version, URL and standard signature', t => {
-  const { manifest, platforms, checkBundle } = release(t);
-  manifest.version = '1.2.3';
-  checkBundle(/latest.json version/);
-  manifest.version = version;
-  for (const platform of Object.values(platforms)) {
-    const { url, signature } = platform;
-    platform.url = url.replace('download/v' + version, 'latest/download');
-    checkBundle(/latest.json URL/);
-    platform.url = url;
-    platform.signature = 'mismatch';
-    checkBundle(/latest.json signature/);
-    platform.signature = signature;
-  }
-});
-
-test('reject missing or empty release files', t => {
-  const { dir, checkBundle } = release(t);
-  const file = join(dir, offline + '.sig');
-  writeFileSync(file, '');
-  checkBundle(/non-empty file/);
-  rmSync(file);
-  checkBundle(/ENOENT/);
+test('release verification rejects invalid architectures and out-of-range versions', t => {
+  const dir = temporaryDir(t);
+  run([verify, '--dir', dir, '--version', version, '--arch', 'x86'], /Invalid --arch/);
+  run([verify, '--dir', dir, '--version', '2100.0.1', '--arch', 'all'], /Invalid Android versionCode/);
 });
 
 function installer(t) {
@@ -288,8 +190,6 @@ function installer(t) {
       cflags: env.CFLAGS,
       rustflags: env.CARGO_ENCODED_RUSTFLAGS,
       androidFlags: env.CFLAGS_aarch64_linux_android,
-      usesPath: env.TAURI_SIGNING_PRIVATE_KEY === 'test-key-path',
-      usesInlineKey: env.TAURI_SIGNING_PRIVATE_KEY === 'inline-test-key',
     }));
   `);
   function build(args, env = {}, error) {
@@ -299,7 +199,7 @@ function installer(t) {
         ...process.env,
         CFLAGS: '-DTEST',
         TAURI_SIGNING_PRIVATE_KEY: '',
-        TAURI_SIGNING_PRIVATE_KEY_PATH: 'test-key-path',
+        TAURI_SIGNING_PRIVATE_KEY_PATH: '',
         ...env,
       },
     });
@@ -313,53 +213,38 @@ function installer(t) {
     mkdirSync(dir, { recursive: true });
     const source = join(dir, `Afterglow_1.2.3-rc.1_${arch}-setup.exe`);
     writeFileSync(source, 'installer');
-    writeFileSync(source + '.sig', ' signature\r\n');
     return dir;
   }
   return { root, build, stage };
 }
 
-test('native ARM64 builds omit MSVC flags and reject offline before signing', t => {
+test('native ARM64 builds omit MSVC flags and reject offline packaging', t => {
   const { build, stage } = installer(t);
   const env = { PROCESSOR_ARCHITECTURE: 'ARM64' };
   const dir = stage('arm64');
   const invocation = build([], env);
   assert.deepEqual(invocation.args, ['build', '--bundles', 'nsis']);
   assert.equal(invocation.cflags, '-DTEST');
-  assert.equal(invocation.usesPath, true);
+  assert.deepEqual(readdirSync(dir), [arm]);
   assert.equal(readFileSync(join(dir, arm), 'utf8'), 'installer');
-  assert.equal(readFileSync(join(dir, arm + '.sig'), 'utf8'), ' signature\r\n');
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'latest.json'))).platforms, {
-    'windows-aarch64': {
-      signature: 'signature',
-      url: 'https://github.com/niancapy/afterglow/releases/download/v1.2.3-rc.1/Afterglow_1.2.3-rc.1_windows_arm64-standard-setup.exe',
-    },
-  });
-  build(['-Arch', 'arm64', '-Offline'], { TAURI_SIGNING_PRIVATE_KEY_PATH: '' }, /tauri-bundler 2\.12\.6.*x86 WebView2/s);
+  build(['-Arch', 'arm64', '-Offline'], {}, /tauri-bundler 2\.12\.6.*x86 WebView2/s);
   build(['-Offline'], env, /tauri-bundler 2\.12\.6/);
 });
 
-test('x64 builds preserve both variants and the pinned standard manifest when crossing from ARM64', t => {
+test('x64 builds preserve both variants without a signing key when crossing from ARM64', t => {
   const { build, stage } = installer(t);
-  const env = { PROCESSOR_ARCHITECTURE: 'ARM64', TAURI_SIGNING_PRIVATE_KEY: 'inline-test-key' };
+  const env = { PROCESSOR_ARCHITECTURE: 'ARM64' };
   const dir = stage('x64', 'x86_64-pc-windows-msvc');
   const invocation = build(['-Arch', 'x64'], env);
   assert.deepEqual(invocation.args, ['build', '--bundles', 'nsis', '--target', 'x86_64-pc-windows-msvc']);
   assert.match(invocation.cflags, /^-DTEST "\/d1trimfile:/);
-  assert.equal(invocation.usesInlineKey, true);
   stage('x64', 'x86_64-pc-windows-msvc');
   const offlineBuild = build(['-Offline', '-Arch', 'x64'], env);
   assert.equal(JSON.parse(offlineBuild.args.at(-1)).bundle.windows.webviewInstallMode.type, 'offlineInstaller');
   for (const name of [standard, offline]) {
     assert.equal(readFileSync(join(dir, name), 'utf8'), 'installer');
-    assert.equal(readFileSync(join(dir, name + '.sig'), 'utf8'), ' signature\r\n');
   }
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'latest.json'))).platforms, {
-    'windows-x86_64': {
-      signature: 'signature',
-      url: 'https://github.com/niancapy/afterglow/releases/download/v1.2.3-rc.1/Afterglow_1.2.3-rc.1_windows_x64-standard-setup.exe',
-    },
-  });
+  assert.deepEqual(readdirSync(dir).sort(), [offline, standard]);
 });
 
 test('native default and explicit Windows target use the corresponding Cargo directories', t => {

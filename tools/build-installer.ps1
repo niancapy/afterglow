@@ -57,16 +57,6 @@ if ($Arch -eq 'x64') {
 }
 
 $config = Get-Content 'src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json
-if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
-    $defaultKey = Join-Path $userDir '.afterglow/updater.key'
-    if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) {
-        $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_SIGNING_PRIVATE_KEY_PATH
-    } elseif (Test-Path -LiteralPath $defaultKey -PathType Leaf) {
-        $env:TAURI_SIGNING_PRIVATE_KEY = $defaultKey
-    } else {
-        throw '设置 TAURI_SIGNING_PRIVATE_KEY 或 TAURI_SIGNING_PRIVATE_KEY_PATH 后再构建签名更新包。'
-    }
-}
 $options = @('build', '--bundles', 'nsis')
 $targetDir = 'src-tauri/target'
 if ($Arch -ne $hostArch -or $args) {
@@ -84,27 +74,7 @@ $name = "$($config.productName)_${version}"
 $variant = if ($Offline) { 'offline' } else { 'standard' }
 $dir = "$targetDir/release/bundle/nsis"
 $source = "$dir/${name}_$Arch-setup.exe"
-$signature = "$source.sig"
 $destination = "$dir/${name}_windows_$Arch-$variant-setup.exe"
-if (-not (Test-Path $source) -or -not (Test-Path $signature)) { throw "未找到 updater 产物：$source 或 $signature" }
+if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "未找到 NSIS 安装包：$source" }
 Move-Item -LiteralPath $source -Destination $destination -Force
-Move-Item -LiteralPath $signature -Destination "$destination.sig" -Force
-if (-not $Offline) {
-    $standardName = [IO.Path]::GetFileName($destination)
-    $platform = if ($Arch -eq 'arm64') { 'windows-aarch64' } else { 'windows-x86_64' }
-    $manifest = [ordered]@{
-        version = $version
-        notes = ""
-        pub_date = (Get-Date).ToUniversalTime().ToString('o')
-        platforms = [ordered]@{
-            $platform = [ordered]@{
-                signature = (Get-Content -Raw "$destination.sig").Trim()
-                url = "https://github.com/niancapy/afterglow/releases/download/v$version/$standardName"
-            }
-        }
-    }
-    $manifestPath = Join-Path $dir 'latest.json'
-    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
-    Write-Host $manifestPath
-}
 Write-Host $destination

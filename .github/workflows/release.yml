@@ -97,22 +97,15 @@ jobs:
           key: cargo-${{ runner.os }}-${{ matrix.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('store/Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
       - working-directory: apps/desktop
         run: npm.cmd ci --registry=https://registry.npmjs.org/ --replace-registry-host=always
-      - name: Build and sign installers in sequence
+      - name: Build installers in sequence
         working-directory: apps/desktop
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
-            throw 'Configure TAURI_SIGNING_PRIVATE_KEY and optional TAURI_SIGNING_PRIVATE_KEY_PASSWORD in repository Settings → Secrets and variables → Actions.'
-          }
-          $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_SIGNING_PRIVATE_KEY -replace '[\r\n]', ''
           pwsh -NoProfile -File ../../tools/build-installer.ps1 -Arch $env:ARCH
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($env:OFFLINE -eq 'true') {
             pwsh -NoProfile -File ../../tools/build-installer.ps1 -Offline -Arch $env:ARCH
           }
-      - name: Verify updater signatures and stage installers with their signatures
+      - name: Verify and stage Windows installers
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
@@ -124,7 +117,7 @@ jobs:
           if ($env:OFFLINE -eq 'true') { $variants += 'offline' }
           foreach ($variant in $variants) {
             $installer = "$dir/Afterglow_${env:VERSION}_windows_${env:ARCH}-$variant-setup.exe"
-            Copy-Item -LiteralPath $installer, "$installer.sig" -Destination $stage
+            Copy-Item -LiteralPath $installer -Destination $stage
           }
       - uses: actions/upload-artifact@v4
         with:
@@ -300,29 +293,27 @@ jobs:
         with:
           name: android-release-assets
           path: ${{ env.STAGE_DIR }}
-      - name: Assemble the updater manifest and verify both Windows architectures
-        run: |
-          node tools/assemble-latest-json.mjs --version "$VERSION" --dir "$STAGE_DIR" --out "$STAGE_DIR/latest.json" --require-platforms windows-x86_64,windows-aarch64
-          node tools/verify-windows-release.mjs --dir "$STAGE_DIR" --version "$VERSION" --arch all
       - name: Generate checksums and verify the exact asset set
         working-directory: ${{ env.STAGE_DIR }}
         shell: bash
         run: |
           export LC_ALL=C
           files=("Afterglow_${VERSION}_windows_"{x64-standard,x64-offline,arm64-standard}-setup.exe)
-          signatures=("${files[@]/%/.sig}")
-          count=8
+          count=4
           if [[ "$SIGNED" == true ]]; then
             files+=("Afterglow_${VERSION}_android_"{arm64,x64,universal}.apk)
-            count=11
+            count=7
           fi
-          sha256sum "${files[@]}" | sort -k2 > SHA256SUMS.txt
+          # Keep binary input byte-exact and normalize the binary marker to two spaces.
+          sha256sum --binary "${files[@]}" | sed 's/ \*/  /' | sort -k2 > SHA256SUMS.txt
           shopt -s dotglob
           assets=(*)
           [[ ${#assets[@]} -eq $count ]]
-          for asset in "${files[@]}" "${signatures[@]}" latest.json SHA256SUMS.txt; do
+          for asset in "${files[@]}" SHA256SUMS.txt; do
             [[ -f "$asset" && -s "$asset" ]]
           done
+      - name: Verify Windows installers and every published checksum
+        run: node tools/verify-windows-release.mjs --dir "$STAGE_DIR" --version "$VERSION" --arch all
       - name: Verify tag, upload to draft and publish
         working-directory: ${{ env.STAGE_DIR }}
         shell: bash
@@ -342,7 +333,8 @@ jobs:
           draft=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
             jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .draft')
           if [[ -z "$draft" ]]; then
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Afterglow $TAG" --generate-notes
+            subject=$(git log -1 --format=%s "$GITHUB_SHA")
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Afterglow $TAG" --notes "$subject" --generate-notes
           elif [[ "$draft" != true ]]; then
             echo '::error::This release is already public. Only drafts can be replaced.'
             exit 1
@@ -350,8 +342,9 @@ jobs:
 
           assets=(*)
           verify_release() {
-            gh release view "$TAG" --json isDraft,assets | jq -e --argjson draft "$1" --args '
-              .isDraft == $draft and all(.assets[]; .state == "uploaded" and .size > 0)
+            gh release view "$TAG" --json isDraft,body,assets | jq -e --argjson draft "$1" --args '
+              .isDraft == $draft and (.body | length > 0)
+              and all(.assets[]; .state == "uploaded" and .size > 0)
               and ([.assets[].name] | sort) == ($ARGS.positional | sort)
             ' "${assets[@]}"
           }
