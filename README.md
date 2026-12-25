@@ -182,3 +182,7 @@ Android 签名需要同时填写密钥库、密钥库口令、别名和密钥口
 | [store](store) | JSON 个人库、轮次与进度规则、内存 SQLite 校验和统计查询 |
 
 [产品需求](docs/PRD.md) · [界面设计](DESIGN.md) · [数据模型](docs/data-model.md) · [数据源规范](docs/data-source-plugin-v1.md)
+
+## 许可协议
+
+本项目采用 **MIT + No Capture License (MITNC-1.1)**（`LicenseRef-MITNC-1.1`），详见 [LICENSE](LICENSE)。

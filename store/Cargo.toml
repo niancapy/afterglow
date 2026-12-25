@@ -2,6 +2,7 @@
 name = "afterglow-store"
 version = "0.1.0"
 edition = "2024"
+license-file = "../LICENSE"
 
 [dependencies]
 jiff = "0.2"
