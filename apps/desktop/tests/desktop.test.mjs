@@ -17,6 +17,26 @@ before(async () => {
 after(async () => {await browser?.close(); await server?.close();});
 
 for (const [name, check] of [
+  ['封面右键保留系统菜单，点按仍能打开作品', async (page, origin) => {
+    await page.addInitScript(() => {
+      const row = {work_id:1,title:'移动书架',category:'book',outcome:'wanted',completions:[],position_scaled:'0'};
+      window.__TAURI_INTERNALS__ = {invoke:async (cmd,args) => {
+        if (cmd === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai'};
+        if (cmd === 'list_library') return {rows:[row],issues:[]};
+        if (cmd === 'get_work' && args.workId === row.work_id) return row;
+        throw Error(cmd);
+      }};
+      window.addEventListener('contextmenu', event => {window.handled = event.defaultPrevented;});
+    });
+    await page.goto(origin);
+    const cover = page.locator('.shelf-card .work-cover');
+    await cover.click({button:'right'});
+    assert.equal(await page.evaluate(() => window.handled),false);
+    assert.equal(await page.getByRole('menu').count(),0);
+    assert.equal(await page.getByRole('dialog').count(),0);
+    await cover.tap();
+    await page.getByRole('dialog',{name:'移动书架'}).getByRole('button',{name:'开始阅读'}).waitFor();
+  }],
   ['手动收藏、记录进度和返回时保留感想草稿', checkAndroidCollection],
   ['搜索和统计返回原收藏类别，横屏不溢出', checkAndroidNavigation],
   ['导入前可取消或批量选择版本，确认后刷新收藏', checkAndroidBackup],
@@ -344,6 +364,14 @@ test('草稿凭据仅发送至输入时的接收方，切区后可查看慢速�
     await button('设置').click(); await button('同步设置').click();
     const password = page.getByLabel('令牌 / 密码',{exact:true});
     await page.getByLabel('用户名').fill('reader'); await password.fill('draft-A');
+    await password.press('Control+a');
+    await password.press('Shift+F10');
+    const menu = page.getByRole('menu',{name:'快捷操作'});
+    await menu.waitFor();
+    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['粘贴','全选']);
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    assert.ok(await password.evaluate(input => input === document.activeElement));
     await page.getByLabel('远端路径').fill('/shelf'); assert.equal(await password.inputValue(),'draft-A');
     await page.getByLabel('服务地址').fill('https://other.example');
     assert.equal(await password.inputValue(),''); await button('测试连接').click();
@@ -714,6 +742,77 @@ test('恢复收藏支持取消，失败保留路径，成功刷新书架', async
   } finally {await page.close();}
 });
 
+test('桌面右键支持快捷记录、弹窗分层返回、剪贴板和窄窗边界避让', async () => {
+  const page = await browser.newPage({viewport:{width:720,height:480}});
+  page.setDefaultTimeout(4000);
+  try {
+    await page.addInitScript(() => {
+      const row = {work_id:42,title:'右键作品',category:'book',outcome:'open',round_id:3,
+        active:true,mode:'fixed',unit:'章',position_scaled:'30',target_scaled:'100',completions:[],revision:'r1'};
+      window.__TAURI_INTERNALS__ = {invoke:async (cmd,args) => {
+        if (cmd === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai'};
+        if (cmd === 'list_library') return {rows:[row],issues:[]};
+        if (cmd === 'get_work' && args.workId === row.work_id) return row;
+        if (cmd === 'get_round_timeline') return {events:[],next_before:null};
+        if (cmd === 'add_note' && args.workId === row.work_id && args.revision === row.revision) {
+          row.latest_note = args.text;
+          return;
+        }
+        throw Error(cmd);
+      }};
+      window.addEventListener('contextmenu', event => {window.handled = event.defaultPrevented;});
+      Object.defineProperty(navigator,'clipboard',{value:{readText:async () => '右键粘贴'}});
+    });
+    await page.goto(origin);
+    const menu = page.getByRole('menu',{name:'快捷操作'});
+    const choose = name => menu.getByRole('menuitem',{name,exact:true}).click();
+    const card = page.locator('.shelf-card');
+    await card.click({button:'right'});
+    await menu.waitFor();
+    await page.locator('.page-header h1').click();
+    await menu.waitFor({state:'hidden'});
+    await card.click({button:'right'});
+    await menu.waitFor();
+    await page.mouse.move(706,470);
+    await page.mouse.wheel(0,120);
+    await menu.waitFor({state:'hidden'});
+    await card.locator('.work-cover').click({button:'right'});
+    await menu.waitFor();
+    assert.equal(await page.evaluate(() => window.handled),true);
+    assert.equal(await page.getByRole('dialog').count(),0);
+    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['我的记录','作品资料','记录进度','写感想','记录设置']);
+    await choose('记录进度');
+    const input = page.getByRole('textbox',{name:/累计到/});
+    await input.waitFor();
+    assert.ok(await input.evaluate(el => document.activeElement === el));
+    await page.locator('.entry-identity').click({button:'right'});
+    await menu.waitFor();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    assert.equal(await page.getByRole('dialog').count(),1);
+    await page.keyboard.press('Escape');
+    assert.ok(await card.evaluate(el => document.activeElement === el));
+    await card.click({button:'right'});
+    await choose('写感想');
+    const note = page.getByRole('textbox',{name:'给《右键作品》写感想'});
+    await note.fill('草稿');
+    await note.click({button:'right'});
+    await choose('全选');
+    await note.press('Shift+F10');
+    await choose('粘贴');
+    assert.equal(await note.inputValue(),'右键粘贴');
+    await page.getByRole('button',{name:'保存感想'}).click();
+    await page.getByRole('dialog',{name:'右键作品'}).getByText('右键粘贴',{exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.mouse.click(706,470,{button:'right'});
+    await menu.waitFor();
+    const bounds = await menu.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 720 && bounds.y + bounds.height <= 480);
+    await choose('手动收藏');
+    await page.getByRole('dialog',{name:'手动收藏'}).waitFor();
+  } finally {await page.close();}
+});
+
 test('全部与已读展示同一条逐刷时间轴，点击旧月份打开当轮记录', async () => {
   const page = await browser.newPage();
   try {
@@ -758,7 +857,15 @@ test('全部与已读展示同一条逐刷时间轴，点击旧月份打开当�
     const all = await history.innerText();
     await page.getByRole('button',{name:/^已读\s*1$/}).click();
     assert.equal(await history.innerText(),all);
-    await history.getByRole('button',{name:/一刷/}).click();
+    const firstPass = history.getByRole('button',{name:/一刷/});
+    await firstPass.click();
+    await page.getByText('轮次 11 的感想').waitFor();
+    await page.keyboard.press('Escape');
+    await firstPass.click({button:'right'});
+    const menu = page.getByRole('menu',{name:'快捷操作'});
+    await menu.waitFor();
+    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['查看一刷记录','作品资料','查看当前状态']);
+    await menu.getByRole('menuitem',{name:'查看一刷记录'}).click();
     await page.getByText('轮次 11 的感想').waitFor();
     await page.getByRole('button',{name:'查看当前状态'}).click();
     await page.getByText('轮次 13 的感想').waitFor();
@@ -810,6 +917,8 @@ test('侧栏折叠后悬停半秒提示全名，标题栏控制当前窗口', as
       }};
     });
     await page.goto(origin);
+    assert.ok(await page.locator('.title-sidebar-head .brand').evaluate(el => el.scrollWidth <= el.clientWidth),
+      '720px 窄窗展开侧栏时应显示完整字标');
     await page.getByRole('button',{name:'折叠侧边栏'}).click();
     const statistics = page.getByRole('button',{name:'个人统计'});
     assert.equal(await statistics.innerText(),'');

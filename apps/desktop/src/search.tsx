@@ -6,31 +6,29 @@ import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { Select } from './components/ui/select';
 import { Icon } from './components/ui/icon';
-import { MenuActions, type MenuAction } from './context-menu';
+import { MenuActions } from './context-menu';
 import type { Preferences } from './settings';
 import { useSources, type Source } from './source-settings';
-import type { CandidatePanel, CompletedPass, Row } from './work-dialog';
+import { workMenu, type CandidatePanel, type OpenWork, type Row } from './work-dialog';
 import { EntryLayout, EntryInfo, type EntryData } from './entry-layout';
 import { isAndroid } from './platform';
 import './search.css';
 
 type Card = EntryData & {source_id: string; source_name: string; external_id: string; source_ref: string; has_cover: boolean};
 type Page = {cards: Card[]; next: number | null; skipped: number};
-type WorkAction = 'info' | 'note' | 'progress' | 'more';
 type Props = {
   category: Category;
   preferences: Preferences;
   rows: Row[];
   libraryReady: boolean;
   openCandidate: (panel: CandidatePanel) => void;
-  openWork: (id: number, pass?: CompletedPass, action?: WorkAction) => void;
+  openWork: OpenWork;
   collected: (id: number) => Promise<void>;
   reloadLibrary: () => Promise<void>;
   manual: (category: Category, title: string) => void;
 };
 
 function Candidate({initial, collected}: {initial: Card; collected: Props['collected']}) {
-  const setMenu = useContext(MenuActions);
   const [card, setCard] = useState(initial);
   const [error, setError] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -66,14 +64,12 @@ function Candidate({initial, collected}: {initial: Card; collected: Props['colle
     {saveError && <p role="alert">{saveError}</p>}
     {busy && <p role="status">正在保存到本机…</p>}
   </>;
-  return <div className="contents" onContextMenuCapture={() => {if (!busy) setMenu(choices);}}>
-    <EntryLayout entry={card} busy={busy} asset={card.has_cover ? {sourceRef:card.source_ref} : null}
-      heading={<h3>作品资料</h3>} footer={footer}>
-      {pending && <p role="status">正在读取详情…</p>}
-      {error && <div role="alert">{error} <Button variant="outline" onClick={() => setAttempt(value => value + 1)}>重试详情</Button></div>}
-      <EntryInfo entry={card}/>
-    </EntryLayout>
-  </div>;
+  return <EntryLayout entry={card} menu={choices} busy={busy} asset={card.has_cover ? {sourceRef:card.source_ref} : null}
+    heading={<h3>作品资料</h3>} footer={footer}>
+    {pending && <p role="status">正在读取详情…</p>}
+    {error && <div role="alert">{error} <Button variant="outline" onClick={() => setAttempt(value => value + 1)}>重试详情</Button></div>}
+    <EntryInfo entry={card}/>
+  </EntryLayout>;
 }
 
 export function Search({category: initial, initialKeyword, preferences, manual, back, ...actions}: Props & {initialKeyword: string; back: RefObject<HTMLButtonElement | null>}) {
@@ -223,15 +219,7 @@ function SourceResults({category,source,keyword,rows,libraryReady,openCandidate,
   const saved = new Map(rows.filter(row => row.category === category && row.source_id === source.id).map(row => [row.external_id,row]));
   function resultMenu(card: Card, row?: Row) {
     if (!libraryReady) return;
-    const items: MenuAction[] = [];
-    if (row) {
-      const open = (action?: WorkAction) => openWork(row.work_id, undefined, action);
-      items.push({label:'我的记录', run:() => open()}, {label:'作品资料', run:() => open('info')});
-      if (row.active) items.push({label:row.unit && row.mode !== 'off' ? '记录进度' : '进度设置', run:() => open('progress')});
-      items.push({label:'写感想', run:() => open('note')}, {label:'记录设置', run:() => open('more')});
-    } else {
-      items.push({label:'查看资料并收藏', run:() => select(card)});
-    }
+    const items = row ? workMenu(openWork, row.work_id, row) : [{label:'查看资料并收藏', run:() => select(card)}];
     if (!expanded) items.push({label:'查看此来源', separatorBefore:true, run:() => enterSource(source.id)});
     setMenu(items);
   }

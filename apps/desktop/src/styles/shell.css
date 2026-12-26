@@ -34,7 +34,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.25rem;
-  padding-inline: 0.875rem 0.5rem;
+  padding-inline: 0.625rem 0.375rem;
   background: var(--surface-sidebar);
   border-right: 1px solid var(--separator);
   transition: width var(--dur-normal) var(--ease-standard), padding var(--dur-normal) var(--ease-standard);
@@ -145,8 +145,8 @@
   .title-sidebar-head,
   .desktop-shell > aside {
     background: var(--surface-translucent);
-    backdrop-filter: var(--material-blur);
     -webkit-backdrop-filter: var(--material-blur);
+    backdrop-filter: var(--material-blur);
   }
 }
 
@@ -588,8 +588,8 @@ html[data-platform='android'] .source-options label {
 @supports (backdrop-filter: blur(1px)) {
   .app-nav {
     background: var(--surface-translucent);
-    backdrop-filter: var(--material-blur);
     -webkit-backdrop-filter: var(--material-blur);
+    backdrop-filter: var(--material-blur);
   }
 }
 

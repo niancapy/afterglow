@@ -66,6 +66,7 @@ export async function checkSavedSearch(page, origin) {
   await joined.last().click({button:'right'});
   await menu.waitFor();
   assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['我的记录','作品资料','记录进度','写感想','记录设置','查看此来源']);
+  assert.equal(await menu.getByRole('separator').count(),2);
   await page.keyboard.press('Escape');
   await joined.first().click();
   await page.getByRole('dialog',{name:'本机书名'}).getByText('我的感想').waitFor();
@@ -383,6 +384,11 @@ export async function checkCollectCandidate(page, origin, category, collection, 
   await join.click();
   await dialog.getByText('正在保存到本机…').waitFor();
   for (const name of labels) assert.ok(await dialog.getByRole('button',{name,exact:true}).isDisabled());
+  await dialog.locator('.entry-identity').click({button:'right'});
+  await dialog.getByRole('menu').waitFor();
+  assert.deepEqual(await dialog.getByRole('menuitem').allTextContents(),['关闭']);
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('menu').waitFor({state:'hidden'});
   await dialog.getByRole('button',{name:'关闭',exact:true}).click();
   await page.keyboard.press('Escape');
   assert.ok(await dialog.isVisible(), '保存时关闭和 Esc 应保留候选详情');
@@ -405,6 +411,9 @@ export async function checkCollectCandidate(page, origin, category, collection, 
   assert.deepEqual(await page.getByRole('menuitem').allTextContents(),status === 'active'
     ? ['我的记录','作品资料','进度设置','写感想','记录设置','查看此来源']
     : ['我的记录','作品资料','写感想','记录设置','查看此来源']);
+  await page.getByRole('menuitem',{name:'作品资料',exact:true}).click();
+  await dialog.getByRole('button',{name:'作品资料',pressed:true}).waitFor();
+  await dialog.getByText('资料字段样本',{exact:true}).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'手动收藏'}).click();
   const form = page.getByRole('form',{name:'手动收藏'});

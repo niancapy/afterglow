@@ -9,11 +9,6 @@
 @import './styles/dialog.css';
 @import './styles/shell.css';
 
-/* ==========================================================================
-   Legacy Module Compatibility（供尚未进入 Stage 2 改造的页面无缝运行）
-   Stage 2 各路页面拆分出独立样式后将逐步收归各自模块。
-   ========================================================================== */
-
 /* 更新面板（settings.tsx） */
 .update-panel {
   display: grid;
@@ -41,119 +36,6 @@
   width: 100%;
   height: 0.5rem;
   accent-color: var(--accent-ember);
-}
-
-/* 搜索页栏位与作用域（search.tsx） */
-.work-search {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-lg);
-  padding: 0.45rem;
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-card);
-  transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
-}
-
-.work-search:focus-within {
-  border-color: var(--accent-ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-ring) 20%, transparent);
-}
-
-.work-search select {
-  padding: 0.4rem;
-  font-size: var(--text-callout);
-  font-weight: var(--weight-semibold);
-  background: transparent;
-  color: var(--text-primary);
-}
-
-.work-search input {
-  border: 0;
-  border-inline-start: 1px solid var(--separator);
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
-}
-
-.work-search input:focus-visible {
-  box-shadow: none;
-}
-
-.search-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.625rem 0;
-  color: var(--text-secondary);
-  font-size: var(--text-footnote);
-}
-
-.search-scope {
-  overflow-wrap: anywhere;
-  padding: 0.375rem 0;
-}
-
-.search-scope summary {
-  line-height: 1.75rem;
-}
-
-.search-scope[open] summary {
-  color: var(--text-primary);
-  font-weight: var(--weight-semibold);
-}
-
-.search-tools [data-variant='link'] {
-  color: var(--accent-ember);
-  font-weight: var(--weight-semibold);
-}
-
-@container (max-width: 28rem) {
-  .work-search {
-    gap: 0.25rem;
-  }
-
-  .work-search > button {
-    padding: 0;
-    width: 2.5rem;
-  }
-
-  .work-search > button span {
-    display: none;
-  }
-
-  .work-search input {
-    padding-inline: 0.625rem 0.25rem;
-  }
-}
-
-.android-shell .work-search {
-  padding: 0.25rem;
-}
-
-.android-shell .work-search button {
-  min-width: 3rem;
-  height: auto;
-}
-
-.android-shell .work-search > button svg {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-.android-shell .search-scope {
-  padding: 0;
-}
-
-.android-shell .search-scope summary {
-  line-height: 3rem;
-}
-
-.android-shell .search-tools {
-  padding-block: 0.25rem;
 }
 
 /* 搜索数据源弹窗（source-settings.tsx） */

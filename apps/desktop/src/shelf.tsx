@@ -1,49 +1,17 @@
 import { memo, useContext, useEffect, useRef, type ReactNode } from 'react';
-import { MenuActions, type MenuAction } from './context-menu';
+import { MenuActions } from './context-menu';
 import { Input } from './components/ui/input';
 import { Icon } from './components/ui/icon';
 import { Button } from './components/ui/button';
 import { categories, categoryTerms, type Category } from './collect';
 import { Cover } from './cover';
-import { passLabel, type CompletedPass, type Row } from './work-dialog';
+import { passLabel, workMenu, type OpenWork, type CompletedPass, type Row } from './work-dialog';
 import { quantity } from './quantity';
 import type { Layout } from './settings';
 import { isAndroid } from './platform';
 import './shelf.css';
 
-type WorkAction = 'info' | 'note' | 'progress' | 'more';
-type OpenWork = (workId: number, pass?: CompletedPass, action?: WorkAction) => void;
 export type ShelfView = { filter: string; keyword: string };
-
-function tracksPosition(row: Row) {
-  return row.active && !!row.unit && row.mode !== 'off';
-}
-
-function shelfCardMenu(openWork: OpenWork, row: Row, pass?: CompletedPass): MenuAction[] {
-  const historic = pass && pass.round_id !== row.round_id;
-  if (historic) {
-    return [
-      { label: `查看${passLabel(pass.pass_number)}记录`, run: () => openWork(row.work_id, pass) },
-      { label: '作品资料', run: () => openWork(row.work_id, pass, 'info') },
-      { label: '查看当前状态', run: () => openWork(row.work_id), separatorBefore: true },
-    ];
-  }
-  const items: MenuAction[] = [
-    { label: '我的记录', run: () => openWork(row.work_id, pass) },
-    { label: '作品资料', run: () => openWork(row.work_id, pass, 'info') },
-  ];
-  if (row.active) {
-    items.push({
-      label: tracksPosition(row) ? '记录进度' : '进度设置',
-      run: () => openWork(row.work_id, pass, 'progress'),
-    });
-  }
-  items.push(
-    { label: '写感想', run: () => openWork(row.work_id, pass, 'note') },
-    { label: '记录设置', run: () => openWork(row.work_id, pass, 'more'), separatorBefore: true },
-  );
-  return items;
-}
 
 const ShelfCard = memo(function ShelfCard({ row, pass, layout, openWork }: {
   row: Row; pass?: CompletedPass; layout: Layout; openWork: OpenWork;
@@ -56,7 +24,7 @@ const ShelfCard = memo(function ShelfCard({ row, pass, layout, openWork }: {
         type="button"
         className="shelf-card"
         onClick={() => openWork(row.work_id, pass)}
-        onContextMenu={() => setMenu(shelfCardMenu(openWork, row, pass))}
+        onContextMenu={() => setMenu(workMenu(openWork, row.work_id, row, pass))}
       >
         <Cover lazy entry={row} asset={row.cover_key ? { workId: row.work_id } : null} />
         <span className="shelf-caption">

@@ -14,6 +14,18 @@
 
 ## 活跃条目
 
+### Tailwind v4 合并文字类名时，CSS 变量须标明字号或颜色
+
+- **证据**：`b3d101a` 的按钮使用 `cn`（兼容 `tailwind-merge`）合并类名。实测 `text-foreground text-[var(--text-body)]` 仅保留后一项，未标类型的字号被归入文字颜色组。
+- **做法**：字号用 `text-[length:var(--text-body)]`，颜色用 `text-[color:var(--text-primary)]`。在 `apps/desktop` 运行 `node --input-type=module -e "import {cn} from 'cn'; console.log(cn('text-foreground text-[length:var(--text-body)]'))"` 应保留两项，移除 `length:` 可复现。
+- **计数**：Seen 1× (2026-12-26) | 状态：active
+
+### Tailwind v4 / Lightning CSS 构建前将 `-webkit-backdrop-filter` 写在标准属性之前
+
+- **证据**：`eafc2a5` 构建后，详情页脚、右键菜单、桌面侧栏和移动导航四组规则只剩后写的前缀属性。书架筛选栏先写前缀，保留了两项。统一顺序后五组均保留标准属性。
+- **做法**：同一规则先写 `-webkit-backdrop-filter`，再写 `backdrop-filter`。在 `apps/desktop` 运行 `npm.cmd run build`，再用 `rg -o -g '*.css' -- '-webkit-backdrop-filter:[^;}]+;backdrop-filter:[^;}]+' dist/assets` 核对五组声明。
+- **计数**：Seen 1× (2026-12-26) | 状态：active
+
 ### 联调 Bangumi 时先核对代理路径，再验证搜索和详情身份
 
 - **证据**　`4c42659` 收录了原 [工程错题本](docs/lessons.md) 的两次联调记录。2026-11-25 三次复测书籍、影视和游戏样本，首个搜索请求均在 15 秒后超时，详情未执行。经开发代理复测，三个样本均命中并通过详情身份核对。已知网络路径影响结果，具体故障节点未知。首请求没有响应正文时，无法判断字段映射或详情身份是否有误。

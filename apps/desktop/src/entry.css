@@ -407,8 +407,8 @@
 @supports (backdrop-filter: blur(1px)) {
   .entry-footer {
     background: var(--surface-translucent-canvas);
-    backdrop-filter: var(--material-blur);
     -webkit-backdrop-filter: var(--material-blur);
+    backdrop-filter: var(--material-blur);
   }
 }
 

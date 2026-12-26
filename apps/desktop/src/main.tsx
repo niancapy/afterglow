@@ -8,13 +8,13 @@ import { Icon, type IconName } from './components/ui/icon';
 import { SegmentedControl } from './components/ui/segmented-control';
 import { DesktopMenu, type MenuAction } from './context-menu';
 import { Dialog } from './dialog';
-import { WorkDialog, type Row, type CandidatePanel, type CompletedPass } from './work-dialog';
+import { WorkDialog, type Row, type CandidatePanel, type OpenWork, type WorkTarget } from './work-dialog';
 import { Search } from './search';
 import { SearchSourceDialog } from './source-settings';
 import { Statistics } from './statistics';
 import { Shelf, type ShelfView } from './shelf';
 import { TitleBar } from './title-bar';
-import { Settings, UpdatePanel, defaultPreferences, layouts, type Layout, type Preferences, type SettingsOperation, type SettingsSection } from './settings';
+import { Settings, UpdatePanel, defaultPreferences, layouts, sections, type Layout, type Preferences, type SettingsOperation, type SettingsSection } from './settings';
 import {useSync, phases} from './sync-settings';
 import {useAppUpdate} from './update';
 import { isAndroid } from './platform';
@@ -38,9 +38,7 @@ function watchWidth(notify: () => void) {
   return () => narrowWindow.removeEventListener('change', notify);
 }
 type Page = keyof typeof pages;
-type WorkAction = 'info' | 'note' | 'progress' | 'more';
-type Overlay = {manual: Category; initialTitle?: string} | 'sources' | {workId: number; joined?: boolean; pass?: CompletedPass; action?: WorkAction} | CandidatePanel;
-const settingsSections: readonly SettingsSection[] = ['布局设置', '数据源管理', '同步设置', '系统设置'];
+type Overlay = {manual: Category; initialTitle?: string} | 'sources' | WorkTarget | CandidatePanel;
 function App() {
   const update = useAppUpdate();
   const [showUpdate, setShowUpdate] = useState(false);
@@ -146,7 +144,7 @@ function App() {
     settingsTrigger.current?.focus({preventScroll:true});
   }, [operation]);
   const close = () => setOverlay(null);
-  const openWork = useCallback((workId: number, pass?: CompletedPass, action?: WorkAction) => setOverlay({workId, pass, action}), []);
+  const openWork = useCallback<OpenWork>((workId, pass, action) => setOverlay({workId, pass, action}), []);
   const shelf = page in categories;
   useEffect(() => {
     if (!isAndroid) return;
@@ -171,7 +169,7 @@ function App() {
   if (inSettings) {
     menu.push({label:'返回之前页面', run:back, disabled:!!operation});
     let firstSection = true;
-    for (const name of settingsSections) {
+    for (const name of sections) {
       if (name !== section && settingsReady) {
         menu.push({label:name, run:() => setSection(name), disabled:!!operation, separatorBefore:firstSection});
         firstSection = false;
@@ -279,8 +277,13 @@ function App() {
     {inSettings && <main className="settings-workspace">{settingsError ? <p role="alert">{settingsError} <Button onClick={readPreferences}>重试</Button><Button onClick={back}>返回</Button></p>
       : settingsReady ? <Settings value={preferences} onChange={setPreferences} back={back} refresh={refresh} section={section} setSection={setSection}
           operation={operation} setOperation={setOperation} sync={sync} update={update}/> : <p role="status">正在读取设置…</p>}</main>}
-    {/* Stage 2C 在 WorkDialog 消费 action 后改为透传 overlay.action */}
-    {overlay && typeof overlay === 'object' && !('manual' in overlay) && <WorkDialog close={close} saved={workSaved} timeZone={preferences.timeZone} joined={'joined' in overlay && !!overlay.joined} workId={'workId' in overlay ? overlay.workId : undefined} pass={'pass' in overlay ? overlay.pass : undefined} candidate={'content' in overlay ? overlay : undefined}/>}
+    {overlay && typeof overlay === 'object' && !('manual' in overlay) &&
+      <WorkDialog close={close} saved={workSaved} timeZone={preferences.timeZone}
+        workId={'workId' in overlay ? overlay.workId : undefined}
+        joined={'joined' in overlay && overlay.joined}
+        pass={'pass' in overlay ? overlay.pass : undefined}
+        action={'action' in overlay ? overlay.action : undefined}
+        candidate={'content' in overlay ? overlay : undefined}/>}
   </div></DesktopMenu>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

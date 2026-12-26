@@ -209,6 +209,8 @@
   align-content: start;
   grid-template-rows: 1fr auto;
   justify-items: start;
+  font-size: var(--text-footnote);
+  overflow-wrap: anywhere;
 }
 
 .search-saved-result > [data-slot='button'] {
