@@ -4,30 +4,39 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  [
+    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-medium outline-none select-none",
+    "transition-[background-color,border-color,color,box-shadow,transform] duration-150",
+    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+    "disabled:pointer-events-none disabled:opacity-45",
+    "aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/25",
+    "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  ].join(" "),
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default:
+          "bg-primary text-primary-foreground shadow-[var(--shadow-control)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.98]",
         destructive:
-          "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
+          "bg-destructive text-[color:var(--semantic-destructive-foreground)] shadow-[var(--shadow-control)] hover:brightness-95 active:scale-[0.98] focus-visible:ring-destructive/40",
         outline:
-          "border border-input bg-background hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border border-[var(--border-input)] bg-[var(--surface-elevated)] text-foreground shadow-[var(--shadow-control)] hover:bg-[var(--fill-hover)] hover:border-[var(--separator-strong)] active:bg-[var(--fill-active)] active:scale-[0.98]",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+          "bg-secondary text-secondary-foreground hover:bg-[var(--fill-hover)] active:bg-[var(--fill-active)] active:scale-[0.98]",
         ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+          "text-foreground hover:bg-[var(--fill-hover)] active:bg-[var(--fill-active)] active:scale-[0.98]",
+        link:
+          "text-[color:var(--accent-ember)] underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9",
-        "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-8",
-        "icon-lg": "size-10",
+        default: "h-9 rounded-[var(--radius-sm)] px-4 py-2 text-[length:var(--text-callout)] has-[>svg]:px-3",
+        xs: "h-6 gap-1 rounded-[var(--radius-xs)] px-2 text-[length:var(--text-caption)] has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-8 gap-1.5 rounded-[var(--radius-sm)] px-3 text-[length:var(--text-callout)] has-[>svg]:px-2.5",
+        lg: "h-10 rounded-[var(--radius-md)] px-6 text-[length:var(--text-body)] has-[>svg]:px-4",
+        icon: "size-9 rounded-[var(--radius-sm)]",
+        "icon-xs": "size-6 rounded-[var(--radius-xs)] [&_svg:not([class*='size-'])]:size-3",
+        "icon-sm": "size-8 rounded-[var(--radius-sm)]",
+        "icon-lg": "size-10 rounded-[var(--radius-md)]",
       },
     },
     defaultVariants: {
@@ -37,16 +46,18 @@ const buttonVariants = cva(
   }
 )
 
+export type ButtonProps = React.ComponentProps<"button"> &
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean
+  }
+
 function Button({
   className,
   variant = "default",
   size = "default",
   asChild = false,
   ...props
-}: React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & {
-    asChild?: boolean
-  }) {
+}: ButtonProps) {
   const Comp = asChild ? Slot.Root : "button"
 
   return (

@@ -72,7 +72,7 @@ export function Dialog({title, close, children, entry = false, fallbackFocus}: {
       if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
     {entry ? <Button className="entry-close" variant="ghost" size="icon" title="关闭" aria-label="关闭" onClick={dismiss}><Icon name="close"/></Button>
-      : <header className="mb-5 flex items-start justify-between gap-4"><h2 id={label} className="text-xl font-semibold">{title}</h2><Button variant="outline" onClick={dismiss}>关闭</Button></header>}{children}
+      : <header className="app-dialog-header"><h2 id={label} className="app-dialog-title">{title}</h2><Button variant="outline" size="sm" onClick={dismiss}>关闭</Button></header>}{children}
     {draft && <DiscardDialog draft={draft} keep={() => setDraft('')} discard={close}/>}
   </dialog>;
 }

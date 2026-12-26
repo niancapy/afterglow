@@ -1,0 +1,774 @@
+/* ==========================================================================
+   Afterglow App Shell Layer (Desktop + Android)
+   Layer 3: 全高 Apple Source List 侧栏、精简无边框标题栏、Android 底部 Tab Bar 与分段器
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Desktop Shell（macOS Source List 秩序 × Windows 窗口控件肌肉记忆）
+   -------------------------------------------------------------------------- */
+.desktop-shell {
+  --sidebar: clamp(11rem, 17vw, 13.75rem);
+  --titlebar-h: 2.5rem;
+  display: grid;
+  grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  grid-template-rows: var(--titlebar-h) minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--surface-canvas);
+}
+
+/* 无边框标题栏：左段与全高侧栏对齐融为一体，右段为窗口拖拽区与 Windows 三键 */
+.title-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: stretch;
+  height: var(--titlebar-h);
+  user-select: none;
+  position: relative;
+  z-index: var(--z-chrome);
+}
+
+.title-sidebar-head {
+  width: var(--sidebar);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding-inline: 0.875rem 0.5rem;
+  background: var(--surface-sidebar);
+  border-right: 1px solid var(--separator);
+  transition: width var(--dur-normal) var(--ease-standard), padding var(--dur-normal) var(--ease-standard);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
+  color: var(--accent-primary);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.brand::before {
+  content: '';
+  flex: none;
+  width: 1.625rem;
+  aspect-ratio: 1;
+  background: url('/afterglow.svg') center / contain no-repeat;
+  pointer-events: none;
+}
+
+.title-sidebar-head .sidebar-toggle {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), transform var(--dur-press) var(--ease-out);
+}
+
+.title-sidebar-head .sidebar-toggle:hover {
+  color: var(--text-primary);
+  background: var(--fill-hover);
+}
+
+.title-sidebar-head .sidebar-toggle:active {
+  background: var(--fill-active);
+  transform: scale(0.96);
+}
+
+.title-drag {
+  flex: 1;
+  min-width: 1rem;
+  background: var(--surface-canvas);
+}
+
+.window-controls {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  background: var(--surface-canvas);
+}
+
+.window-controls button {
+  width: 2.625rem;
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+
+.window-controls button:hover {
+  color: var(--text-primary);
+  background: var(--fill-hover);
+}
+
+.window-controls button:active {
+  background: var(--fill-active);
+}
+
+.window-controls .window-close:hover {
+  background: var(--window-close-hover);
+  color: #ffffff;
+}
+
+.window-controls .window-close:active {
+  background: var(--window-close-hover);
+  filter: brightness(0.92);
+  color: #ffffff;
+}
+
+.title-bar button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* 全高 Apple Source List 侧栏 */
+.desktop-shell > aside {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.75rem 0.625rem 0.875rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--surface-sidebar);
+  border-right: 1px solid var(--separator);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .title-sidebar-head,
+  .desktop-shell > aside {
+    background: var(--surface-translucent);
+    backdrop-filter: var(--material-blur);
+    -webkit-backdrop-filter: var(--material-blur);
+  }
+}
+
+#app-sidebar nav {
+  display: grid;
+  gap: 2px;
+}
+
+.nav-label {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.03em;
+  color: var(--text-tertiary);
+  padding: 0.25rem 0.625rem 0.375rem;
+}
+
+#app-sidebar hr {
+  margin: 0.625rem 0.5rem;
+  border: 0;
+  border-top: 1px solid var(--separator);
+}
+
+#app-sidebar button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.125rem; /* 34px Apple Source List 行高 */
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-callout);
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  text-align: start;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    transform var(--dur-press) var(--ease-out);
+}
+
+#app-sidebar button:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--fill-hover);
+}
+
+#app-sidebar button:active:not(:disabled) {
+  background: var(--fill-active);
+  transform: scale(0.985);
+}
+
+#app-sidebar button:disabled {
+  opacity: 0.5;
+}
+
+/* 选中态：抬升纸白胶囊 + 微弱发丝描边阴影 + 落日暖橙图标 */
+#app-sidebar button[aria-current] {
+  color: var(--accent-primary);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-control);
+  font-weight: var(--weight-semibold);
+}
+
+#app-sidebar button[aria-current] svg {
+  color: var(--accent-ember);
+  stroke-width: 2;
+}
+
+/* 底部工具区（更新提示、设置、同步状态） */
+.sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--separator);
+}
+
+.settings-trigger {
+  flex: 1;
+  min-width: 0;
+}
+
+#app-sidebar .sync-trigger {
+  flex: none;
+  width: 2.125rem;
+  height: 2.125rem;
+  padding: 0;
+  justify-content: center;
+}
+
+.sync-dot {
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--text-tertiary);
+}
+
+.sync-dot[data-phase='success'] {
+  background: var(--semantic-success);
+}
+
+.sync-dot[data-phase='ready'] {
+  background: var(--accent-primary);
+}
+
+@keyframes afterglow-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sync-spin {
+  animation: afterglow-spin 1.1s linear infinite;
+  color: var(--accent-ember);
+}
+
+#app-sidebar .update-trigger {
+  flex: 1 0 100%;
+  width: 100%;
+  gap: 0.5rem;
+  color: var(--accent-primary);
+  font-size: var(--text-footnote);
+  font-weight: var(--weight-semibold);
+  background: var(--fill-subtle);
+}
+
+#app-sidebar .update-trigger:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+
+.update-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--radius-pill);
+  color: #ffffff;
+  background: var(--accent-ember);
+}
+
+/* 侧栏折叠态：统一 40×40px 居中按钮，严格保证设置与同步图标中心对齐 (<1px) */
+.sidebar-collapsed {
+  --sidebar: 3.75rem;
+}
+
+.sidebar-collapsed .title-sidebar-head {
+  justify-content: center;
+  padding-inline: 0.375rem;
+}
+
+.sidebar-collapsed .brand {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sidebar-collapsed > aside {
+  padding: 0.5rem 0.375rem 0.75rem;
+  align-items: center;
+}
+
+.sidebar-collapsed #app-sidebar nav {
+  justify-items: center;
+  width: 100%;
+}
+
+.sidebar-collapsed #app-sidebar hr {
+  width: 1.75rem;
+  margin-inline: auto;
+}
+
+.sidebar-collapsed .sidebar-footer {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 100%;
+}
+
+.sidebar-collapsed #app-sidebar button,
+.sidebar-collapsed #app-sidebar .settings-trigger,
+.sidebar-collapsed #app-sidebar .sync-trigger,
+.sidebar-collapsed #app-sidebar .update-trigger {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  justify-content: center;
+}
+
+/* 折叠态悬浮提示 */
+.sidebar-tooltip {
+  z-index: var(--z-tooltip);
+  background: var(--text-primary);
+  color: var(--surface-canvas);
+  border-radius: var(--radius-xs);
+  padding: 0.25rem 0.625rem;
+  font-size: var(--text-footnote);
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   2. Main Workspace & Page Header（精简头部高度，释放 720×480 阅读空间）
+   -------------------------------------------------------------------------- */
+.settings-workspace {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.workspace {
+  --gutter: clamp(1.25rem, 3.2vw, 3.5rem);
+  --top: clamp(0.5rem, 1.6vh, 1.375rem);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: var(--top) var(--gutter) 2rem;
+  container-type: inline-size;
+  background: var(--surface-canvas);
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.625rem 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.page-header h1 {
+  font-family: var(--font-display);
+  font-size: var(--text-large-title);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-large-title);
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.workspace:has(.collection-shelf) .page-header {
+  margin-bottom: 0.75rem;
+}
+
+.shelf-actions,
+.collect-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.collect-actions button {
+  padding-inline: 0.875rem;
+}
+
+/* 布局选择器（精致图标 + 原生可访问 <select>） */
+.layout-select {
+  position: relative;
+  display: inline-flex;
+  gap: 0.4375rem;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  padding: 0 0.6875rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: var(--text-callout);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.layout-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.layout-select:hover {
+  color: var(--text-primary);
+  background: var(--fill-hover);
+}
+
+.layout-select:focus-within {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+.layout-select .layout-chevron {
+  color: var(--text-tertiary);
+}
+
+@container (max-width: 36rem) {
+  .page-header {
+    gap: 0.5rem;
+    margin-bottom: 0.875rem;
+  }
+
+  .page-header h1 {
+    font-size: var(--text-title-1);
+  }
+
+  .collect-actions button {
+    padding-inline: 0.625rem;
+    gap: 0.375rem;
+  }
+
+  .layout-select {
+    width: 2.25rem;
+    padding: 0;
+  }
+
+  .layout-name,
+  .layout-select .layout-chevron {
+    display: none;
+  }
+}
+
+@container (max-width: 23rem) {
+  .desktop-shell .page-header .collect-actions svg {
+    display: none;
+  }
+
+  .collect-actions,
+  .shelf-actions {
+    gap: 0.25rem;
+  }
+
+  .desktop-shell .page-header .collect-actions button {
+    font-size: var(--text-footnote);
+    padding-inline: 0.4375rem;
+  }
+}
+
+@media (max-height: 540px) {
+  .workspace {
+    --top: 0.375rem;
+  }
+
+  .desktop-shell > aside {
+    padding-block: 0.5rem;
+    gap: 0.5rem;
+  }
+
+  #app-sidebar hr {
+    margin-block: 0.375rem;
+  }
+
+  #app-sidebar button {
+    min-height: 2rem;
+    padding-block: 0.3125rem;
+  }
+}
+
+@media (max-width: 650px) {
+  .workspace {
+    --top: 0.625rem;
+    --gutter: 0.875rem;
+  }
+
+  .desktop-shell > aside button {
+    min-height: 2.5rem;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3. Android Mobile Shell（半透明底部 Tab Bar + iOS Segmented Control + 横屏侧栏）
+   -------------------------------------------------------------------------- */
+.android-shell {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--surface-canvas);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.android-shell .workspace {
+  --top: 0.5rem;
+  --gutter: clamp(1rem, 4.75vw, 1.75rem);
+  scrollbar-gutter: auto;
+  overscroll-behavior: contain;
+}
+
+.android-shell .workspace :is([data-slot='button'], input, select),
+html[data-platform='android'] .source-options label {
+  min-height: 3rem;
+}
+
+.android-shell .workspace input {
+  font-size: 1rem;
+}
+
+.android-shell .page-header {
+  min-height: 3rem;
+  margin-bottom: 0.75rem;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+}
+
+.android-shell .page-header:has(.collection-nav) {
+  margin-bottom: 0.375rem;
+}
+
+.android-shell .page-header h1 {
+  font-size: var(--text-title-1);
+}
+
+/* 底部 Tab Bar：半透明材质 + 发丝顶边 + ≥48×48px 热区 */
+.app-nav {
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0.25rem 0.25rem max(0.25rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--separator);
+  background: var(--surface-sidebar);
+  color: var(--text-secondary);
+  position: relative;
+  z-index: var(--z-chrome);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .app-nav {
+    background: var(--surface-translucent);
+    backdrop-filter: var(--material-blur);
+    -webkit-backdrop-filter: var(--material-blur);
+  }
+}
+
+.app-nav button {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.1875rem;
+  min-width: 3rem;
+  min-height: 3.375rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  color: var(--text-secondary);
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.app-nav svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.app-nav button[aria-current] {
+  color: var(--accent-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.app-nav button[aria-current] svg {
+  color: var(--accent-ember);
+  stroke-width: 2;
+}
+
+.app-nav button:active:not(:disabled) {
+  background: var(--fill-hover);
+  transform: scale(0.96);
+}
+
+/* 顶部类别分段器（稳态基线，无字号跳动，兼容 320px 零溢出） */
+.collection-nav {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.android-shell .collection-nav [data-slot='segmented-item'] {
+  min-width: 3rem;
+  min-height: 2.75rem;
+  padding-inline: 0.5rem;
+  font-size: var(--text-callout);
+}
+
+.android-shell .layout-select {
+  min-width: 3rem;
+  min-height: 3rem;
+  width: 3rem;
+  padding: 0;
+}
+
+.android-shell .layout-select .layout-name,
+.android-shell .layout-select .layout-chevron {
+  display: none;
+}
+
+.android-shell .shelf-actions {
+  flex: none;
+  gap: 0.25rem;
+}
+
+.android-shell .shelf-actions button {
+  min-width: 3rem;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 4px solid var(--surface-canvas);
+}
+
+.android-shell .shelf-actions button svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.android-shell .shelf-actions button span {
+  display: none;
+}
+
+@container (max-width: 18.5rem) {
+  .android-shell .collection-nav [data-slot='segmented-item'] {
+    padding-inline: 0.3125rem;
+    font-size: var(--text-footnote);
+  }
+
+  .android-shell .shelf-actions {
+    gap: 0;
+  }
+}
+
+/* 横屏 / 平板宽屏自动切换左侧导航栏 */
+@media (min-width: 560px) {
+  .android-shell {
+    grid-template-columns: 5rem minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .app-nav {
+    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0.375rem;
+    overflow: auto;
+    padding: 0.75rem 0.375rem;
+    border-top: 0;
+    border-right: 1px solid var(--separator);
+    background: var(--surface-sidebar);
+  }
+
+  .android-shell .workspace {
+    --top: 0.875rem;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. Shared UI Primitives Helpers（分段器 & 分组列表原语基础样式）
+   -------------------------------------------------------------------------- */
+[data-slot='segmented-control'] {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--fill-subtle);
+  border: 1px solid var(--separator);
+}
+
+[data-slot='segmented-item'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    transform var(--dur-press) var(--ease-out);
+}
+
+[data-slot='segmented-item']:hover:not(:disabled):not([aria-current]):not([aria-pressed='true']) {
+  color: var(--text-primary);
+}
+
+[data-slot='segmented-item']:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+[data-slot='segmented-item']:is([aria-current], [aria-pressed='true']) {
+  background: var(--surface-elevated);
+  color: var(--accent-primary);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-control);
+}
+
+[data-slot='grouped-card'] {
+  background: var(--surface-elevated);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+[data-slot='grouped-row'] + [data-slot='grouped-row'] {
+  border-top: 1px solid var(--separator);
+}

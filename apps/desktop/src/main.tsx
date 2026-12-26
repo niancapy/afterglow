@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
 import { categories, CollectForm, type Category } from './collect';
 import { Button } from './components/ui/button';
-import { Icon } from './components/ui/icon';
+import { Icon, type IconName } from './components/ui/icon';
+import { SegmentedControl } from './components/ui/segmented-control';
 import { Dialog } from './dialog';
 import { WorkDialog, type Row, type CandidatePanel, type CompletedPass } from './work-dialog';
 import { Search } from './search';
@@ -19,6 +20,12 @@ import { isAndroid } from './platform';
 import './style.css';
 
 const pages = {...categories, search: '搜索', statistics: '个人统计'};
+const layoutIcons: Record<Layout, IconName> = {
+  grid4: 'layout-grid-lg',
+  grid5: 'layout-grid-sm',
+  detail: 'layout-detail',
+  compact: 'layout-compact',
+};
 const updateLabels = {
   available: '发现新版本', downloading: '正在下载', downloaded: '等待安装', installing: '正在安装',
   'download-error': '下载失败', 'install-error': '安装失败',
@@ -164,18 +171,18 @@ function App() {
   function sidebarItem(key: Page | 'settings', title: string) {
     const settings = key === 'settings';
     return <Tooltip.Root key={key}>
-      <Tooltip.Trigger asChild><button ref={settings ? settingsTrigger : undefined} className={settings ? 'settings-trigger' : undefined}
+      <Tooltip.Trigger asChild><button type="button" ref={settings ? settingsTrigger : undefined} className={settings ? 'settings-trigger' : undefined}
         aria-label={title} aria-current={(settings ? inSettings : !inSettings && page === key) ? 'page' : undefined}
         disabled={!!operation || (settings && savingLayout)} onClick={() => settings ? openSettings() : navigate(key)}><Icon name={key}/>{!collapsed && <span>{title}</span>}</button></Tooltip.Trigger>
-      {collapsed && <Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={4} collisionPadding={4}>{title}</Tooltip.Content></Tooltip.Portal>}
+      {collapsed && <Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={6} collisionPadding={4}>{title}</Tooltip.Content></Tooltip.Portal>}
     </Tooltip.Root>;
   }
   return <div className={isAndroid ? 'android-shell' : `desktop-shell${collapsed ? ' sidebar-collapsed' : ''}`}>
     {isAndroid ? <nav className="app-nav" aria-label="主导航">
-      <button disabled={!!operation} aria-current={!inSettings && shelf ? 'page' : undefined} onClick={() => navigate(category)}><Icon name="book"/>收藏</button>
-      <button disabled={!!operation} aria-current={!inSettings && page === 'search' ? 'page' : undefined} onClick={() => navigate('search')}><Icon name="search"/>搜索</button>
-      <button disabled={!!operation} aria-current={!inSettings && page === 'statistics' ? 'page' : undefined} onClick={() => navigate('statistics')}><Icon name="statistics"/>个人统计</button>
-      <button ref={settingsTrigger} aria-current={inSettings ? 'page' : undefined} disabled={savingLayout || !!operation} onClick={openSettings}><Icon name="settings"/>设置</button>
+      <button type="button" disabled={!!operation} aria-current={!inSettings && shelf ? 'page' : undefined} onClick={() => navigate(category)}><Icon name="book"/>收藏</button>
+      <button type="button" disabled={!!operation} aria-current={!inSettings && page === 'search' ? 'page' : undefined} onClick={() => navigate('search')}><Icon name="search"/>搜索</button>
+      <button type="button" disabled={!!operation} aria-current={!inSettings && page === 'statistics' ? 'page' : undefined} onClick={() => navigate('statistics')}><Icon name="statistics"/>个人统计</button>
+      <button type="button" ref={settingsTrigger} aria-current={inSettings ? 'page' : undefined} disabled={savingLayout || !!operation} onClick={openSettings}><Icon name="settings"/>设置</button>
     </nav> : <>
     <TitleBar collapsed={collapsed} toggle={() => setSidebarOverride(!collapsed)}/>
     <Tooltip.Provider delayDuration={500} skipDelayDuration={0}><aside id="app-sidebar"><nav aria-label="主导航">
@@ -183,30 +190,38 @@ function App() {
       {categoryKeys.map(key => sidebarItem(key,pages[key]))}
       <hr/>
       {sidebarItem('search',pages.search)}{sidebarItem('statistics',pages.statistics)}
-    </nav><div className={`mt-auto flex items-center ${collapsed ? 'flex-col' : 'flex-wrap'}`}>
+    </nav><div className="sidebar-footer">
       {updateTitle && <Tooltip.Root>
         <Tooltip.Trigger asChild><button type="button" ref={updateTrigger} className="update-trigger" disabled={!!operation}
           aria-label={updateTitle} aria-haspopup="dialog" onClick={() => setShowUpdate(true)}>
-          <span aria-hidden="true">↑</span>
+          <span className="update-badge" aria-hidden="true"><Icon name="arrow-up" size={12} strokeWidth={2.2}/></span>
           {!collapsed && <span>{updateTitle}</span>}
         </button></Tooltip.Trigger>
-        {collapsed && <Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={4}>{updateTitle}</Tooltip.Content></Tooltip.Portal>}
+        {collapsed && <Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={6}>{updateTitle}</Tooltip.Content></Tooltip.Portal>}
       </Tooltip.Root>}
       {sidebarItem('settings','设置')}{sync.settings?.enabled && <Tooltip.Root>
-      <Tooltip.Trigger asChild><button type="button" disabled={!!operation} aria-label={`同步设置：${phases[phase]}`} onClick={() => {setSection('同步设置'); openSettings();}}>
-        {phase === 'error' || phase === 'preview' ? <strong aria-hidden="true" className="text-destructive">!</strong> : phase === 'running' ? <span aria-hidden="true">↻</span> : <span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground"/>}
-      </button></Tooltip.Trigger><Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={4}>同步设置：{phases[phase]}</Tooltip.Content></Tooltip.Portal>
+      <Tooltip.Trigger asChild><button type="button" className="sync-trigger" disabled={!!operation} aria-label={`同步设置：${phases[phase]}`} onClick={() => {setSection('同步设置'); openSettings();}}>
+        {phase === 'error' || phase === 'preview' ? <Icon name="alert-circle" size={15} className="text-destructive"/>
+          : phase === 'running' ? <Icon name="refresh" size={15} className="sync-spin"/>
+          : <span aria-hidden="true" className="sync-dot" data-phase={phase}/>}
+      </button></Tooltip.Trigger><Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={6}>同步设置：{phases[phase]}</Tooltip.Content></Tooltip.Portal>
     </Tooltip.Root>}</div></aside></Tooltip.Provider>
     </>}
     <main key={page} ref={workspace} hidden={inSettings} className="workspace"><header className="page-header">
       <h1 className={isAndroid && shelf ? 'sr-only' : undefined}>{pages[page]}</h1>
-      {isAndroid && shelf && <nav className="collection-nav" aria-label="收藏类别">
-        {categoryKeys.map(key => <button key={key} aria-current={page === key ? 'page' : undefined} onClick={() => navigate(key)}>{categories[key]}</button>)}
-      </nav>}
+      {isAndroid && shelf && <SegmentedControl
+        mode="navigation"
+        ariaLabel="收藏类别"
+        className="collection-nav"
+        value={category}
+        onValueChange={next => navigate(next)}
+        options={categoryKeys.map(key => ({value: key, label: categories[key]}))}
+      />}
       {shelf && !emptyShelf && <div className="shelf-actions">{!isAndroid && collectActions}
         {!inSettings && <label className="layout-select" title="切换收藏布局">
-          <span aria-hidden="true" className={preferences.layout.startsWith('grid') ? 'grid-symbol' : 'list-symbol'}/>
+          <Icon name={layoutIcons[preferences.layout]} size={16} strokeWidth={1.7}/>
           <span className="layout-name" aria-hidden="true">{layouts[preferences.layout]}</span>
+          <Icon name="chevron-down" size={13} strokeWidth={1.75} className="layout-chevron"/>
           <select aria-label="收藏布局" value={preferences.layout} disabled={!settingsReady || savingLayout}
             onChange={event => void changeLayout(event.target.value as Layout)}>
             {Object.entries(layouts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

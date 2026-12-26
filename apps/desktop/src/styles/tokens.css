@@ -1,0 +1,220 @@
+/* ==========================================================================
+   Afterglow Design Tokens — Apple HIG × 温润纸书与落日余韵 (Operate Mode)
+   Layer 1: 语义色彩（Light 默认 + Dark 跟随系统）、材质、字阶、圆角、阴影、动效、层级
+   ========================================================================== */
+
+:root {
+  /* --- Surface / 表面层级（Light：温润纸白） --- */
+  --surface-canvas: #fcfbf8;
+  --surface-grouped: #f3f0e9;
+  --surface-elevated: #ffffff;
+  --surface-sidebar: #f4f1ea;
+  --surface-translucent: rgba(244, 241, 234, 0.86);
+  --surface-translucent-canvas: rgba(252, 251, 248, 0.88);
+  --surface-muted: #f2efe8;
+  --surface-secondary: #e8edf3;
+  --surface-scrim: rgba(18, 26, 38, 0.36);
+  --material-blur: blur(18px) saturate(140%);
+
+  /* --- Fill & Separator / 填充阶梯与发丝分割线 --- */
+  --fill-subtle: rgba(30, 42, 58, 0.04);
+  --fill-hover: rgba(30, 42, 58, 0.07);
+  --fill-active: rgba(30, 42, 58, 0.11);
+  --separator: rgba(30, 42, 58, 0.09);
+  --separator-strong: rgba(30, 42, 58, 0.16);
+  --border-input: rgba(30, 42, 58, 0.18);
+
+  /* --- Text / 文字层级（正文与占位符对比度 ≥ 4.5:1） --- */
+  --text-primary: #1e2a3a;
+  --text-secondary: #566170;
+  --text-tertiary: #68717e;
+
+  /* --- Accent & Semantic / 品牌强调与语义状态 --- */
+  --accent-primary: #1f334b;
+  --accent-primary-foreground: #ffffff;
+  --accent-primary-hover: #17273b;
+  --accent-ember: #be4f28;
+  --accent-sunset: #e58a53;
+  --accent-ring: #355d87;
+
+  --semantic-destructive: #c5302b;
+  --semantic-destructive-foreground: #ffffff;
+  --semantic-success: #266c52;
+  --semantic-warning: #a96012;
+
+  /* --- Browser Surfaces / 选区、滚动条与窗口控件 --- */
+  --selection-bg: rgba(229, 138, 83, 0.28);
+  --window-close-hover: #c42b1c;
+  --scrollbar-thumb: rgba(30, 42, 58, 0.2);
+  --scrollbar-thumb-hover: rgba(30, 42, 58, 0.34);
+
+  /* --- Typography / 跨端字体栈与固定 rem 字阶（1.125–1.2 步进） --- */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
+    'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC',
+    'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-serif: 'New York', 'Iowan Old Style', Georgia, 'Songti SC',
+    'Noto Serif CJK SC', serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+
+  --text-large-title: 1.625rem;
+  --leading-large-title: 1.25;
+  --text-title-1: 1.375rem;
+  --leading-title-1: 1.3;
+  --text-title-2: 1.1875rem;
+  --leading-title-2: 1.35;
+  --text-title-3: 1rem;
+  --leading-title-3: 1.4;
+  --text-body: 0.9375rem;
+  --leading-body: 1.55;
+  --text-reading: 0.9375rem;
+  --leading-reading: 1.75;
+  --text-callout: 0.875rem;
+  --leading-callout: 1.45;
+  --text-footnote: 0.8125rem;
+  --leading-footnote: 1.4;
+  --text-caption: 0.75rem;
+  --leading-caption: 1.35;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* --- Radius / 圆角阶梯 --- */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 9999px;
+
+  /* --- Elevation / 柔和双层阴影 --- */
+  --shadow-control: 0 1px 2px rgba(24, 28, 36, 0.06), 0 0 0 1px rgba(30, 42, 58, 0.06);
+  --shadow-card: 0 1px 2px rgba(28, 22, 14, 0.06), 0 4px 12px -4px rgba(28, 22, 14, 0.1);
+  --shadow-card-hover: 0 2px 6px rgba(28, 22, 14, 0.1), 0 12px 24px -8px rgba(28, 22, 14, 0.18);
+  --shadow-popover: 0 4px 14px -2px rgba(18, 26, 38, 0.14), 0 12px 28px -6px rgba(18, 26, 38, 0.16);
+  --shadow-dialog: 0 8px 24px -4px rgba(16, 24, 38, 0.16), 0 24px 64px -12px rgba(16, 24, 38, 0.26);
+
+  /* --- Motion / 克制动效（150–240ms） --- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-press: 90ms;
+  --dur-fast: 150ms;
+  --dur-normal: 220ms;
+
+  /* --- Layering / Z-index 阶梯 --- */
+  --z-sticky: 10;
+  --z-chrome: 20;
+  --z-popover: 40;
+  --z-tooltip: 50;
+
+  /* --- Backward-compatible Aliases / 兼容旧页面与 Tailwind 语义映射 --- */
+  --canvas: var(--surface-sidebar);
+  --ember: var(--accent-ember);
+  --sunset: var(--accent-sunset);
+  --background: var(--surface-canvas);
+  --foreground: var(--text-primary);
+  --primary: var(--accent-primary);
+  --primary-foreground: var(--accent-primary-foreground);
+  --muted: var(--surface-muted);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--fill-hover);
+  --accent-foreground: var(--text-primary);
+  --secondary: var(--surface-secondary);
+  --secondary-foreground: var(--accent-primary);
+  --destructive: var(--semantic-destructive);
+  --border: var(--separator);
+  --input: var(--border-input);
+  --ring: var(--accent-ring);
+
+  /* 保留 --color-* 变量供未迁移的 Stage 2 模块直读 */
+  --color-background: var(--surface-canvas);
+  --color-foreground: var(--text-primary);
+  --color-primary: var(--accent-primary);
+  --color-primary-foreground: var(--accent-primary-foreground);
+  --color-muted: var(--surface-muted);
+  --color-muted-foreground: var(--text-secondary);
+  --color-accent: var(--fill-hover);
+  --color-accent-foreground: var(--text-primary);
+  --color-secondary: var(--surface-secondary);
+  --color-secondary-foreground: var(--accent-primary);
+  --color-destructive: var(--semantic-destructive);
+  --color-border: var(--separator);
+  --color-input: var(--border-input);
+  --color-ring: var(--accent-ring);
+}
+
+/* --- Dark Appearance / 灯下暖炭（纯 CSS 跟随系统，零 Schema 改动） --- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-canvas: #161513;
+    --surface-grouped: #121110;
+    --surface-elevated: #22201d;
+    --surface-sidebar: #1d1b18;
+    --surface-translucent: rgba(29, 27, 24, 0.88);
+    --surface-translucent-canvas: rgba(22, 21, 19, 0.88);
+    --surface-muted: #262420;
+    --surface-secondary: #28323e;
+    --surface-scrim: rgba(0, 0, 0, 0.56);
+
+    --fill-subtle: rgba(242, 238, 230, 0.06);
+    --fill-hover: rgba(242, 238, 230, 0.1);
+    --fill-active: rgba(242, 238, 230, 0.15);
+    --separator: rgba(242, 238, 230, 0.1);
+    --separator-strong: rgba(242, 238, 230, 0.2);
+    --border-input: rgba(242, 238, 230, 0.2);
+
+    --text-primary: #f2eee6;
+    --text-secondary: #b0a99f;
+    --text-tertiary: #958f86;
+
+    --accent-primary: #8eb4dc;
+    --accent-primary-foreground: #121a24;
+    --accent-primary-hover: #a3c4e6;
+    --accent-ember: #e88255;
+    --accent-sunset: #eba06d;
+    --accent-ring: #7fa8d4;
+
+    --semantic-destructive: #f0645d;
+    --semantic-destructive-foreground: #1c0c0b;
+    --semantic-success: #52b788;
+    --semantic-warning: #e9a94b;
+
+    --selection-bg: rgba(232, 130, 85, 0.3);
+    --window-close-hover: #d93a2b;
+    --scrollbar-thumb: rgba(242, 238, 230, 0.22);
+    --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
+
+    --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(242, 238, 230, 0.08);
+    --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
+    --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);
+    --shadow-popover: 0 6px 18px -2px rgba(0, 0, 0, 0.5), 0 16px 32px -6px rgba(0, 0, 0, 0.6);
+    --shadow-dialog: 0 10px 30px -4px rgba(0, 0, 0, 0.55), 0 28px 72px -12px rgba(0, 0, 0, 0.72);
+  }
+}
+
+/* Tailwind v4 主题内联绑定，使 bg-background/80、ring-ring/30 等动态响应 Light/Dark */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-xs: var(--radius-xs);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+}

@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Afterglow Base Layer
+   Layer 1: 浏览器表面（滚动条、选区、光标）、焦点轮廓、数字对齐与无障碍媒体查询
+   ========================================================================== */
+
+@layer base {
+  html {
+    color-scheme: light dark;
+    text-size-adjust: 100%;
+  }
+
+  * {
+    border-color: var(--separator);
+  }
+
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    caret-color: var(--accent-primary);
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: var(--selection-bg);
+    color: var(--text-primary);
+  }
+
+  button,
+  summary,
+  select {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled {
+    cursor: default;
+  }
+
+  /* 清晰可见的墨蓝键盘聚焦轮廓，明确区分于选中态 */
+  button:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: 2px;
+  }
+
+  summary:focus-visible {
+    border-radius: var(--radius-xs);
+  }
+
+  /* 精致克制的滚动条表面（保持原生交互行为） */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: var(--radius-pill);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+/* 等宽数字对齐：供计数、进度、日期、统计数值统一复用 */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 错误提示统一语义与断行保护 */
+[role='alert'] {
+  color: var(--semantic-destructive);
+  overflow-wrap: anywhere;
+}
+
+/* 严格遵循系统「减少动态效果」偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 高对比度模式兼容 */
+@media (forced-colors: active) {
+  button:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+
+  .app-dialog,
+  [data-slot='grouped-card'],
+  [data-slot='segmented-control'] {
+    border: 1px solid CanvasText;
+  }
+
+  [data-slot='segmented-item'][aria-current],
+  [data-slot='segmented-item'][aria-pressed='true'],
+  #app-sidebar button[aria-current],
+  .app-nav button[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

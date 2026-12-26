@@ -1,0 +1,78 @@
+/* ==========================================================================
+   Afterglow Dialog & Sheet Layer
+   Layer 2: Apple HIG 模态弹窗与 Sheet 材质、@starting-style 温和入场、遮罩与安全区
+   ========================================================================== */
+
+.app-dialog {
+  margin: auto;
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--separator-strong);
+  border-radius: var(--radius-xl);
+  padding: clamp(1.125rem, 3vw, 1.75rem);
+  width: min(39rem, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow-dialog);
+}
+
+.app-dialog[open] {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    overlay var(--dur-fast) var(--ease-out) allow-discrete,
+    display var(--dur-fast) var(--ease-out) allow-discrete;
+}
+
+@starting-style {
+  .app-dialog[open] {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.app-dialog::backdrop {
+  background: var(--surface-scrim);
+  opacity: 1;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    overlay var(--dur-fast) var(--ease-out) allow-discrete,
+    display var(--dur-fast) var(--ease-out) allow-discrete;
+}
+
+@starting-style {
+  .app-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+.app-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.app-dialog-title {
+  font-size: var(--text-title-2);
+  line-height: var(--leading-title-2);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+/* 移动端全高条目弹窗不做垂直偏移，防止贴底时瞬间溢出视口 */
+html[data-platform='android'] .app-dialog.entry-dialog[open] {
+  transform: none;
+}
+
+@starting-style {
+  html[data-platform='android'] .app-dialog.entry-dialog[open] {
+    opacity: 0;
+    transform: none;
+  }
+}
