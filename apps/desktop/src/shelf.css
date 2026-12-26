@@ -242,6 +242,14 @@
     max-width: 13.5rem;
   }
 
+  .shelf-filters .shelf-find kbd {
+    display: none;
+  }
+
+  .shelf-filters .shelf-find:not(:has(button)) input {
+    padding-inline-end: 0.75rem;
+  }
+
   .shelf-section,
   .shelf-section + .shelf-section {
     margin-top: 1.25rem;

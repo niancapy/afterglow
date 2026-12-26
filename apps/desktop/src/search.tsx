@@ -72,9 +72,24 @@ function Candidate({initial, collected}: {initial: Card; collected: Props['colle
   </EntryLayout>;
 }
 
-export function Search({category: initial, initialKeyword, preferences, manual, back, ...actions}: Props & {initialKeyword: string; back: RefObject<HTMLButtonElement | null>}) {
+export function Search({
+  category: initial,
+  initialKeyword,
+  preferences,
+  manual,
+  back,
+  onDraftChange,
+  ...actions
+}: Props & {
+  initialKeyword: string;
+  back: RefObject<HTMLButtonElement | null>;
+  onDraftChange?: (draft: { category: Category; keyword: string }) => void;
+}) {
   const [category, setCategory] = useState(initial);
   const [keyword, setKeyword] = useState(initialKeyword);
+  useEffect(() => {
+    onDraftChange?.({ category, keyword });
+  }, [category, keyword, onDraftChange]);
   const [submitted, setSubmitted] = useState('');
   const [batch, setBatch] = useState(0);
   const [sourceId, setSourceId] = useState<string | null>(null);
@@ -138,7 +153,9 @@ export function Search({category: initial, initialKeyword, preferences, manual, 
           disabled={pending > 0 && !submitted} onClick={() => {
             setKeyword(''); setSubmitted(''); setSingleSourceQuery(false); setBatch(count => count + 1);
           }}><Icon name="game"/>发现游戏</Button>}
-        <Button size="sm" variant="ghost" className="search-manual-btn" onClick={() => manual(category, keyword.trim())}><Icon name="plus" className="search-manual-icon"/>手动收藏</Button>
+        {!isAndroid && (
+          <Button size="sm" variant="ghost" className="search-manual-btn" onClick={() => manual(category, keyword.trim())}><Icon name="plus" className="search-manual-icon"/>手动收藏</Button>
+        )}
       </div>
     </div>
     {batch > 0 && enabled?.filter(source => (submitted || source.discover) && (!singleSourceQuery || !focused || source.id === focused.id)).map(source =>

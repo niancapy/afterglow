@@ -390,8 +390,7 @@
   background: var(--surface-canvas);
 }
 
-.workspace:has(.statistics),
-.workspace:has(.settings-workspace) {
+.workspace:has(.statistics) {
   background: var(--surface-grouped);
 }
 

@@ -776,6 +776,19 @@
   .proxy-address {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  [data-slot='list-row']:not(.settings-row-stack):not(.settings-actions):has([data-slot='button']) {
+    flex-wrap: wrap;
+    row-gap: 0.625rem;
+  }
+
+  [data-slot='list-row']:not(.settings-row-stack):not(.settings-actions):has([data-slot='button']) > :first-child {
+    flex-basis: 12rem;
+  }
+
+  [data-slot='list-row']:not(.settings-row-stack):not(.settings-actions):has([data-slot='button']) > :last-child {
+    margin-inline-start: auto;
+  }
 }
 
 @media (max-height: 500px) {
