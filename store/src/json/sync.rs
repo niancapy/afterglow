@@ -103,7 +103,7 @@ fn summary(doc: &Value) -> Result<WorkSummary> {
     })
 }
 
-fn identity(doc: &Value) -> Result<String> {
+pub(super) fn identity(doc: &Value) -> Result<String> {
     let work = &doc["work"];
     if let Some(request) = work["creation_request_id"].as_str() {
         return Ok(serde_json::to_string(&[request])?);
@@ -350,6 +350,12 @@ impl Library {
         Ok(self.export_locked()?.0)
     }
 
+    /// Freeze the import target and its contents under the same library lock.
+    pub fn export_sync_with_id(&self) -> Result<(String, Bundle)> {
+        let _lock = self.lock()?;
+        Ok((self.library_id_locked()?, self.export_locked()?.0))
+    }
+
     pub fn sync_library_id(&self) -> Result<String> {
         let _lock = self.lock()?;
         self.library_id_locked()
@@ -522,7 +528,7 @@ pub enum ApplyOutcome {
     NeedsRecovery,
 }
 
-fn normalize_work(doc: &mut Value) -> Result<()> {
+pub(super) fn normalize_work(doc: &mut Value) -> Result<()> {
     let canonical = records(doc, "rounds")?
         .iter()
         .map(|row| Ok((integer(row, "round_id")?, integer(row, "round_order")?)))

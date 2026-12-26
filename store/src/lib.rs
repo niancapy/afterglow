@@ -11,6 +11,7 @@ pub mod json;
 pub mod lifecycle;
 pub mod source;
 pub mod statistics;
+pub use json::import;
 pub use progress::{start_round, set_initial_goal, record_progress};
 pub use manual::{EventTime, ManualState, add_note, collect_manual, collect_manual_wanted};
 
