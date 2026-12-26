@@ -10,6 +10,36 @@ use tauri::State;
 #[serde(rename_all = "lowercase")]
 enum Layout { Compact, Detail, Grid4, Grid5 }
 
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Theme { #[default] System, Light, Dark }
+
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum DefaultCategory { #[default] Book, Screen, Game, Last }
+
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum ShelfDensity { #[default] Comfortable, Compact }
+
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum ShelfSort { #[default] CreatedDesc, UpdatedDesc, TitleAsc }
+
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum DefaultProgressMode { #[default] Ask, Ongoing }
+
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum WeekStart { #[default] Monday, Sunday }
+
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum StatsDefaultCategory { #[default] All, Book, Screen, Game }
+
+fn default_true() -> bool { true }
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 enum TimeZone {
     #[serde(rename = "Asia/Shanghai")]
@@ -33,6 +63,28 @@ pub(crate) enum Proxy {
 pub(crate) struct Preferences {
     layout: Layout,
     time_zone: TimeZone,
+    #[serde(default)]
+    theme: Theme,
+    #[serde(default)]
+    default_category: DefaultCategory,
+    #[serde(default)]
+    shelf_density: ShelfDensity,
+    #[serde(default = "default_true")]
+    show_version_hint: bool,
+    #[serde(default = "default_true")]
+    show_note_preview: bool,
+    #[serde(default)]
+    shelf_sort: ShelfSort,
+    #[serde(default)]
+    default_progress_mode: DefaultProgressMode,
+    #[serde(default)]
+    week_start: WeekStart,
+    #[serde(default)]
+    stats_default_category: StatsDefaultCategory,
+    #[serde(default = "default_true")]
+    remember_sidebar: bool,
+    #[serde(default = "default_true")]
+    sync_notify: bool,
     pub(crate) proxy: Proxy,
     source_enabled: BTreeMap<String, bool>,
     disabled_sources: BTreeMap<String, BTreeSet<String>>,
@@ -71,7 +123,13 @@ fn overlay(base: &mut Value, value: &Value) {
 
 fn effective(user: &Overrides) -> io::Result<Preferences> {
     let mut defaults: Value = serde_json::from_str(DEFAULTS)?;
-    for (key, value) in user { overlay(&mut defaults[key], value); }
+    for (key, value) in user {
+        // Serde 也接受 {"dark":null} 形式的枚举，设置契约只接受字符串。
+        if defaults[key].is_string() && !value.is_string() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{key} 必须是字符串")));
+        }
+        overlay(&mut defaults[key], value);
+    }
     Ok(serde_json::from_value(defaults)?)
 }
 
@@ -180,7 +238,11 @@ impl SettingsFile {
         for (key, value) in changes {
             match key.as_str() {
                 "sourceEnabled" | "disabledSources" => overlay(user.entry(key).or_insert(Value::Null), &value),
-                "layout" | "timeZone" | "proxy" => { user.insert(key, value); }
+                "layout" | "timeZone" | "proxy" | "theme" | "defaultCategory" | "shelfDensity"
+                | "showVersionHint" | "showNotePreview" | "shelfSort" | "defaultProgressMode"
+                | "weekStart" | "statsDefaultCategory" | "rememberSidebar" | "syncNotify" => {
+                    user.insert(key, value);
+                }
                 _ => return Err(io::Error::other(format!("未知设置项 {key}"))),
             }
         }
@@ -214,6 +276,55 @@ pub(crate) fn read_local_cover(library: State<Library>, work_id: i64) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn old_preferences_and_bom_overrides_inherit_the_same_defaults() {
+        let old = json!({
+            "layout":"grid5", "timeZone":"Asia/Shanghai", "proxy":{"mode":"system"},
+            "sourceEnabled":{}, "disabledSources":{}, "sync":{"enabled":false,"target":null},
+            "future":{"setting":42}
+        });
+        let defaults = effective(&Overrides::new()).unwrap();
+        assert_eq!(serde_json::from_value::<Preferences>(old.clone()).unwrap(), defaults);
+        let dir = tempfile::tempdir().unwrap();
+        let file = SettingsFile::sync_fixture(dir.path());
+        file.initialize().unwrap();
+        fs::write(&file.path, format!("\u{feff}{old}")).unwrap();
+        assert_eq!(load(&file.path).unwrap(), defaults);
+        let mut expected = old.as_object().unwrap().clone();
+        let changes = json!({
+            "theme":"dark", "defaultCategory":"last", "shelfDensity":"compact",
+            "showVersionHint":false, "showNotePreview":false, "shelfSort":"titleAsc",
+            "defaultProgressMode":"ongoing", "weekStart":"sunday", "statsDefaultCategory":"screen",
+            "rememberSidebar":false, "syncNotify":false
+        });
+        for (key, value) in changes.as_object().unwrap() {
+            let saved = file.update(Overrides::from_iter([(key.clone(), value.clone())])).unwrap();
+            expected.insert(key.clone(), value.clone());
+            assert_eq!(overrides(&file.path).unwrap(), expected);
+            assert_eq!(load(&file.path).unwrap(), saved);
+            assert_eq!(serde_json::to_value(saved).unwrap()[key], *value);
+        }
+    }
+
+    #[test]
+    fn invalid_preferences_never_replace_the_saved_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = SettingsFile::sync_fixture(dir.path());
+        file.initialize().unwrap();
+        let original = fs::read(&file.path).unwrap();
+        for key in [
+            "theme", "defaultCategory", "shelfDensity", "showVersionHint", "showNotePreview",
+            "shelfSort", "defaultProgressMode", "weekStart", "statsDefaultCategory",
+            "rememberSidebar", "syncNotify", "unknown"
+        ] {
+            for invalid in [Value::Null, json!("invalid"), json!({"dark":null}), json!(1)] {
+                assert!(file.update(Overrides::from_iter([(key.into(), invalid)])).is_err(), "{key}");
+                assert_eq!(fs::read(&file.path).unwrap(), original);
+            }
+        }
+    }
 
     #[test]
     fn only_enabled_supported_sources_get_a_route() {

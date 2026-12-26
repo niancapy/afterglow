@@ -6,28 +6,31 @@ use reqwest::{
 };
 use semver::Version;
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use sha2::{Digest, Sha256};
+#[cfg(windows)]
 use std::{
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Write},
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::Command,
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
     thread,
-    time::{Duration, Instant},
+    time::Instant,
 };
-use tauri::{AppHandle, Emitter, Manager, State, async_runtime::spawn_blocking};
+use std::{io::Read, sync::Mutex, time::Duration};
+#[cfg(windows)]
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, State, async_runtime::spawn_blocking};
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const LATEST: &str = "https://api.github.com/repos/niancapy/afterglow/releases/latest";
+#[cfg(windows)]
 const MAX_INSTALLER: u64 = 256 * 1024 * 1024;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(windows, target_arch = "x86_64"))]
 const ARCH: &str = "x64";
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(windows, target_arch = "aarch64"))]
 const ARCH: &str = "arm64";
 
 type Result<T> = std::result::Result<T, String>;
@@ -35,16 +38,21 @@ type Result<T> = std::result::Result<T, String>;
 #[derive(Default)]
 pub(crate) struct UpdateRuntime {
     // Serialize checks, downloads and launches without blocking cancellation.
+    #[cfg(windows)]
     pending: Mutex<Option<Pending>>,
+    #[cfg(windows)]
     cancelled: AtomicBool,
+    #[cfg(any(target_os = "android", test))]
+    android: Mutex<Option<UpdateCheckResult>>,
 }
 
+#[cfg(windows)]
 struct Pending {
     update: Available,
     downloaded: Option<PathBuf>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(
     tag = "status",
     rename_all = "kebab-case",
@@ -54,19 +62,49 @@ pub(crate) enum UpdateCheckResult {
     UpToDate {
         current_version: &'static str,
     },
+    #[cfg(windows)]
     Available {
+        platform: &'static str,
         current_version: &'static str,
         #[serde(flatten)]
         update: Available,
     },
+    #[cfg(any(target_os = "android", test))]
+    #[serde(rename = "available")]
+    AndroidAvailable {
+        #[serde(flatten)]
+        release: AndroidRelease,
+        asset_name: String,
+        asset_size: u64,
+        download_url: String,
+    },
+    #[cfg(any(target_os = "android", test))]
+    Unavailable {
+        #[serde(flatten)]
+        release: AndroidRelease,
+        reason: &'static str,
+    },
 }
 
+#[cfg(any(target_os = "android", test))]
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AndroidRelease {
+    platform: &'static str,
+    current_version: &'static str,
+    version: String,
+    notes: String,
+    published_at: Option<String>,
+    release_url: String,
+}
+
+#[cfg(windows)]
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Available {
     version: String,
     notes: String,
-    published_at: String,
+    published_at: Option<String>,
     release_url: String,
     asset_name: String,
     asset_size: u64,
@@ -75,6 +113,7 @@ pub(crate) struct Available {
     url: Url,
 }
 
+#[cfg(windows)]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DownloadedUpdate {
@@ -85,6 +124,7 @@ pub(crate) struct DownloadedUpdate {
     size: u64,
 }
 
+#[cfg(windows)]
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Progress<'a> {
@@ -141,6 +181,9 @@ fn github_url(raw: &str) -> Result<Url> {
 }
 
 fn http_error(error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        return "请求更新超时，请重试".into();
+    }
     format!("请求更新失败：{}", error.without_url())
 }
 
@@ -156,7 +199,7 @@ fn client(timeout: u64) -> Result<Client> {
                 attempt.follow()
             }
         }));
-    #[cfg(test)]
+    #[cfg(any(test, target_os = "android"))]
     let builder = builder.no_proxy();
     builder.build().map_err(http_error)
 }
@@ -195,12 +238,23 @@ fn newer_version(tag: &str, current: &str) -> Result<Option<String>> {
     let version = tag.strip_prefix('v').unwrap_or(tag);
     let remote = Version::parse(version).map_err(|_| "发布版本号无效")?;
     let local = Version::parse(current).map_err(|_| "当前版本号无效")?;
-    Ok(remote
-        .cmp_precedence(&local)
-        .is_gt()
-        .then(|| version.to_owned()))
+    Ok(
+        (remote.pre.is_empty() && remote.cmp_precedence(&local).is_gt())
+            .then(|| version.to_owned()),
+    )
 }
 
+fn latest_release(client: &Client, latest: &str) -> Result<Option<(Release, String)>> {
+    let bytes = metadata(client, github_url(latest)?, 2 * 1024 * 1024)?;
+    let release: Release =
+        serde_json::from_slice(&bytes).map_err(|e| format!("发布信息无效：{e}"))?;
+    if release.draft || release.prerelease {
+        return Ok(None);
+    }
+    Ok(newer_version(&release.tag_name, CURRENT)?.map(|version| (release, version)))
+}
+
+#[cfg(windows)]
 fn checksum(sums: &[u8], name: &str) -> Result<String> {
     let text = std::str::from_utf8(sums).map_err(|_| "SHA256SUMS.txt 编码无效")?;
     let mut found = None;
@@ -224,22 +278,16 @@ fn checksum(sums: &[u8], name: &str) -> Result<String> {
     found.ok_or_else(|| "SHA256SUMS.txt 缺少安装包校验值".into())
 }
 
+#[cfg(windows)]
 impl UpdateRuntime {
     fn check(&self, latest: &str) -> Result<UpdateCheckResult> {
         let mut pending = self.pending.try_lock().map_err(|_| "正在处理更新")?;
         *pending = None;
         let client = client(20)?;
-        let bytes = metadata(&client, github_url(latest)?, 2 * 1024 * 1024)?;
-        let release: Release =
-            serde_json::from_slice(&bytes).map_err(|e| format!("发布信息无效：{e}"))?;
-        let up_to_date = UpdateCheckResult::UpToDate {
-            current_version: CURRENT,
-        };
-        if release.draft || release.prerelease {
-            return Ok(up_to_date);
-        }
-        let Some(version) = newer_version(&release.tag_name, CURRENT)? else {
-            return Ok(up_to_date);
+        let Some((release, version)) = latest_release(&client, latest)? else {
+            return Ok(UpdateCheckResult::UpToDate {
+                current_version: CURRENT,
+            });
         };
         let asset_name = format!("Afterglow_{version}_windows_{ARCH}-standard-setup.exe");
         let asset = |name: &str| {
@@ -260,7 +308,7 @@ impl UpdateRuntime {
         let update = Available {
             version,
             notes: release.body.unwrap_or_default(),
-            published_at: release.published_at.ok_or("缺少发布时间")?,
+            published_at: release.published_at,
             release_url: release.html_url,
             asset_name,
             asset_size: setup.size,
@@ -272,6 +320,7 @@ impl UpdateRuntime {
             downloaded: None,
         });
         Ok(UpdateCheckResult::Available {
+            platform: "windows",
             current_version: CURRENT,
             update,
         })
@@ -362,6 +411,7 @@ impl UpdateRuntime {
     }
 }
 
+#[cfg(windows)]
 fn check_cancelled(cancelled: &AtomicBool) -> Result<()> {
     if cancelled.load(Ordering::Relaxed) {
         return Err("cancelled".into());
@@ -369,6 +419,7 @@ fn check_cancelled(cancelled: &AtomicBool) -> Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
 impl Available {
     fn matches(&self, file: impl Read, cancelled: &AtomicBool) -> Result<bool> {
         let digest = self.hash_stream(file, cancelled, |_, _| Ok(()))?;
@@ -436,13 +487,132 @@ impl Available {
     }
 }
 
-#[tauri::command]
-pub(crate) async fn check_app_update(app: AppHandle) -> Result<UpdateCheckResult> {
-    spawn_blocking(move || app.state::<UpdateRuntime>().check(LATEST))
-        .await
-        .map_err(|e| e.to_string())?
+#[cfg(any(target_os = "android", test))]
+const RELEASES: &str = "https://github.com/niancapy/afterglow/releases";
+
+#[cfg(any(target_os = "android", test))]
+fn android_asset<'a>(assets: &'a [Asset], version: &str, arch: &str) -> Result<Option<&'a Asset>> {
+    let abi = match arch {
+        "aarch64" => "arm64",
+        "x86_64" => "x64",
+        _ => return Ok(None),
+    };
+    for target in [abi, "universal"] {
+        let name = format!("Afterglow_{version}_android_{target}.apk");
+        let mut matching = assets.iter().filter(|asset| asset.name == name);
+        if let Some(asset) = matching.next() {
+            if matching.next().is_some() || asset.size == 0 {
+                return Err("Android 安装包重复或为空".into());
+            }
+            return Ok(Some(asset));
+        }
+    }
+    Ok(None)
 }
 
+#[cfg(any(target_os = "android", test))]
+fn validate_apk_url(release: &AndroidRelease, name: &str, url: &str) -> Result<()> {
+    let tag = release
+        .release_url
+        .strip_prefix(&format!("{RELEASES}/tag/"))
+        .ok_or("发布页地址不受信任")?;
+    if tag.strip_prefix('v').unwrap_or(tag) != release.version
+        || url != format!("{RELEASES}/download/{tag}/{name}")
+    {
+        return Err("Android 安装包地址不受信任".into());
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", test))]
+impl UpdateRuntime {
+    fn check_android(&self, latest: &str, arch: &str) -> Result<UpdateCheckResult> {
+        let mut pending = self.android.try_lock().map_err(|_| "正在处理更新")?;
+        *pending = None;
+        let Some((release, version)) = latest_release(&client(20)?, latest)? else {
+            return Ok(UpdateCheckResult::UpToDate {
+                current_version: CURRENT,
+            });
+        };
+        if release.html_url != format!("{RELEASES}/tag/{}", release.tag_name) {
+            return Err("发布页地址不受信任".into());
+        }
+        let info = AndroidRelease {
+            platform: "android",
+            current_version: CURRENT,
+            version,
+            notes: release.body.unwrap_or_default(),
+            published_at: release.published_at,
+            release_url: release.html_url,
+        };
+        let Some(asset) = android_asset(&release.assets, &info.version, arch)? else {
+            return Ok(UpdateCheckResult::Unavailable {
+                release: info,
+                reason: "此版本暂无适用的 Android 安装包",
+            });
+        };
+        validate_apk_url(&info, &asset.name, &asset.browser_download_url)?;
+        let result = UpdateCheckResult::AndroidAvailable {
+            release: info,
+            asset_name: asset.name.clone(),
+            asset_size: asset.size,
+            download_url: asset.browser_download_url.clone(),
+        };
+        *pending = Some(result.clone());
+        Ok(result)
+    }
+
+    fn open_android(&self, version: &str, open: impl FnOnce(&str) -> Result<()>) -> Result<()> {
+        let pending = self.android.try_lock().map_err(|_| "正在处理更新")?;
+        let Some(UpdateCheckResult::AndroidAvailable {
+            release,
+            asset_name,
+            download_url,
+            ..
+        }) = pending.as_ref()
+        else {
+            return Err("请重新检查更新".into());
+        };
+        if release.version != version {
+            return Err("请重新检查更新".into());
+        }
+        validate_apk_url(release, asset_name, download_url)?;
+        open(download_url)
+    }
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command(async)]
+pub(crate) fn open_android_update(runtime: State<UpdateRuntime>, version: String) -> Result<()> {
+    runtime.open_android(&version, |url| {
+        crate::android_bridge(|env, bridge| {
+            let url = env.new_string(url)?;
+            env.call_method(
+                bridge,
+                "openExternalUrl",
+                "(Ljava/lang/String;)V",
+                &[(&url).into()],
+            )?;
+            Ok(())
+        })
+        .map_err(|_| "无法打开系统浏览器，请确认已安装浏览器后重试".into())
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn check_app_update(app: AppHandle) -> Result<UpdateCheckResult> {
+    spawn_blocking(move || {
+        let runtime = app.state::<UpdateRuntime>();
+        #[cfg(windows)]
+        return runtime.check(LATEST);
+        #[cfg(target_os = "android")]
+        runtime.check_android(LATEST, std::env::consts::ARCH)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub(crate) async fn download_app_update(
     app: AppHandle,
@@ -460,12 +630,14 @@ pub(crate) async fn download_app_update(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(windows)]
 #[tauri::command]
 pub(crate) fn cancel_app_update_download(runtime: State<UpdateRuntime>) -> Result<()> {
     runtime.cancelled.store(true, Ordering::Relaxed);
     Ok(())
 }
 
+#[cfg(windows)]
 #[tauri::command]
 pub(crate) async fn install_app_update(app: AppHandle, version: String) -> Result<()> {
     spawn_blocking(move || {
@@ -480,7 +652,7 @@ pub(crate) async fn install_app_update(app: AppHandle, version: String) -> Resul
     .map_err(|e| e.to_string())?
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use serde_json::json;
@@ -534,6 +706,7 @@ mod tests {
             ("0.4.1+2", "0.4.1+1", None),
             ("v0.3.99", "0.4.1", None),
             ("v1.0.0-rc.1", "1.0.0", None),
+            ("v99.0.0-rc.1", "1.0.0", None),
             ("v1.0.0", "1.0.0-rc.1", Some("1.0.0")),
         ] {
             assert_eq!(newer_version(tag, current).unwrap().as_deref(), expected);
@@ -639,6 +812,144 @@ mod tests {
     }
 
     #[test]
+    fn android_checks_match_abi_then_universal_and_invalidate_stale_links() {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let latest = format!("http://{}/latest", server.server_addr());
+        let asset = |arch: &str| {
+            let name = format!("Afterglow_99.1.2_android_{arch}.apk");
+            json!({"name":name,"size":42,"browser_download_url":format!("{RELEASES}/download/v99.1.2/{name}")})
+        };
+        let handle = thread::spawn(move || {
+            for targets in [
+                vec!["universal", "x64", "arm64"],
+                vec!["arm64", "x64"],
+                vec!["x64", "universal"],
+                vec!["arm64-unsigned", "x64"],
+                vec!["universal"],
+                vec!["arm64", "arm64", "universal"],
+            ] {
+                let release = json!({
+                    "tag_name":"v99.1.2", "draft":false, "prerelease":false, "body":"更新",
+                    "html_url":format!("{RELEASES}/tag/v99.1.2"),
+                    "assets":targets.into_iter().map(asset).collect::<Vec<_>>()
+                });
+                server
+                    .recv()
+                    .unwrap()
+                    .respond(Response::from_string(release.to_string()))
+                    .unwrap();
+            }
+            server
+                .recv()
+                .unwrap()
+                .respond(Response::empty(429))
+                .unwrap();
+        });
+        let runtime = UpdateRuntime::default();
+        for (arch, target) in [
+            ("aarch64", "arm64"),
+            ("x86_64", "x64"),
+            ("aarch64", "universal"),
+        ] {
+            let result = runtime.check_android(&latest, arch).unwrap();
+            let expected = asset(target);
+            assert_eq!(
+                serde_json::to_value(result).unwrap(),
+                json!({
+                    "status":"available", "platform":"android", "currentVersion":CURRENT,
+                    "version":"99.1.2", "notes":"更新", "publishedAt":null,
+                    "releaseUrl":format!("{RELEASES}/tag/v99.1.2"),
+                    "assetName":expected["name"], "assetSize":42, "downloadUrl":expected["browser_download_url"]
+                })
+            );
+            assert!(runtime.open_android("99.1.3", |_| panic!()).is_err());
+            runtime
+                .open_android("99.1.2", |url| {
+                    assert_eq!(url, expected["browser_download_url"]);
+                    Ok(())
+                })
+                .unwrap();
+        }
+        for arch in ["aarch64", "unknown"] {
+            let result = runtime.check_android(&latest, arch).unwrap();
+            assert_eq!(
+                serde_json::to_value(result).unwrap(),
+                json!({
+                    "status":"unavailable", "platform":"android", "currentVersion":CURRENT,
+                    "version":"99.1.2", "notes":"更新", "publishedAt":null,
+                    "releaseUrl":format!("{RELEASES}/tag/v99.1.2"),
+                    "reason":"此版本暂无适用的 Android 安装包"
+                })
+            );
+            assert!(runtime.open_android("99.1.2", |_| panic!()).is_err());
+        }
+        assert!(runtime.check_android(&latest, "aarch64").is_err());
+        assert!(
+            runtime
+                .check_android(&latest, "aarch64")
+                .err()
+                .unwrap()
+                .contains("429")
+        );
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn malformed_android_assets_cannot_fall_back_to_universal() {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let latest = format!("http://{}", server.server_addr());
+        let name = "Afterglow_99.1.2_android_arm64.apk";
+        let url = format!("{RELEASES}/download/v99.1.2/{name}");
+        let page = format!("{RELEASES}/tag/v99.1.2");
+        let invalid = [
+            (page.clone(), url.replace("https:", "http:"), 1),
+            (
+                page.clone(),
+                url.replace("github.com", "github.com:8443"),
+                1,
+            ),
+            (page.clone(), url.replace("github.com", "x@github.com"), 1),
+            (page.clone(), url.replace("niancapy", "other"), 1),
+            (page.clone(), url.replace("v99.1.2", "v99.1.1"), 1),
+            (page.clone(), url.replace("arm64", "x64"), 1),
+            (page.clone(), format!("{url}?query"), 1),
+            (page.clone(), format!("{url}#fragment"), 1),
+            (page.clone(), url.clone(), 0),
+            (page.replace("niancapy", "other"), url, 1),
+        ];
+        let count = invalid.len();
+        let handle = thread::spawn(move || {
+            let universal = "Afterglow_99.1.2_android_universal.apk";
+            for (page, url, size) in invalid {
+                let release = json!({
+                    "tag_name":"v99.1.2", "draft":false, "prerelease":false, "html_url":page,
+                    "assets":[{"name":name,"size":size,"browser_download_url":url},
+                        {"name":universal,"size":1,"browser_download_url":format!("{RELEASES}/download/v99.1.2/{universal}")}]
+                });
+                server
+                    .recv()
+                    .unwrap()
+                    .respond(Response::from_string(release.to_string()))
+                    .unwrap();
+            }
+        });
+        let runtime = UpdateRuntime::default();
+        for _ in 0..count {
+            assert!(runtime.check_android(&latest, "aarch64").is_err());
+            assert!(runtime.open_android("99.1.2", |_| panic!()).is_err());
+        }
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn silent_release_server_times_out() {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let latest = format!("http://{}", server.server_addr());
+        let error = latest_release(&client(1).unwrap(), &latest).err().unwrap();
+        assert!(error.contains("超时"));
+    }
+
+    #[test]
     fn check_skips_old_and_unpublished_releases_and_rejects_oversized_packages() {
         let server = Server::http("127.0.0.1:0").unwrap();
         let base = format!("http://{}", server.server_addr());
@@ -735,7 +1046,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(result).unwrap(),
             json!({
-                "status":"available", "currentVersion": CURRENT, "version":"99.1.2", "notes":"# 改动\r\n内容\n",
+                "status":"available", "platform":"windows", "currentVersion": CURRENT, "version":"99.1.2", "notes":"# 改动\r\n内容\n",
                 "publishedAt":"2026-12-25T00:00:00Z", "releaseUrl":format!("{base}/tag/v99.1.2"),
                 "assetName":name,"assetSize":131072,"sha256":HASH
             })

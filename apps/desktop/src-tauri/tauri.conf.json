@@ -10,7 +10,7 @@
         "title-bar",
         {
           "identifier": "update-progress",
-          "platforms": ["windows"],
+          "platforms": ["windows", "android"],
           "windows": ["main"],
           "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
         }

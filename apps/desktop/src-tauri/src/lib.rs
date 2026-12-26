@@ -5,10 +5,40 @@ mod backup;
 mod sources;
 mod statistics;
 mod settings;
+mod secret_store;
 #[cfg(windows)]
 mod sync;
-#[cfg(windows)]
 mod update;
+
+#[cfg(target_os = "android")]
+use tauri::tao::platform::android::prelude::{JNIEnv, JniResult, JObject};
+
+#[cfg(target_os = "android")]
+fn android_bridge<T>(
+    call: impl FnOnce(&mut JNIEnv, &JObject) -> JniResult<T>,
+) -> Result<T, ()> {
+    use tauri::tao::platform::android::prelude::{JClass, jni::JavaVM, main_android_context};
+
+    let context = main_android_context().ok_or(())?;
+    // Tao 持有进程 VM 和 Activity 全局引用，局部对象限于当前线程的 JNI 帧。
+    let vm = unsafe { JavaVM::from_raw(context.java_vm.cast()) }.map_err(|_| ())?;
+    let mut env = vm.attach_current_thread().map_err(|_| ())?;
+    let activity = unsafe { JObject::from_raw(context.context_jobject.cast()) };
+    let result = env.with_local_frame(16, |env| -> JniResult<_> {
+        let name = env.new_string("com.niancapy.afterglow.AfterglowBridge")?;
+        let class = env.call_method(
+            &activity, "getAppClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[(&name).into()],
+        )?.l()?;
+        let bridge = env.new_object(
+            JClass::from(class), "(Landroid/content/Context;)V", &[(&activity).into()],
+        )?;
+        call(env, &bridge)
+    });
+    if result.is_err() {
+        env.exception_clear().map_err(|_| ())?;
+    }
+    result.map_err(|_| ())
+}
 
 #[cfg(windows)]
 fn user_path(value: &str) -> Result<std::path::PathBuf, String> {
@@ -318,16 +348,16 @@ pub fn run() -> std::io::Result<()> {
     });
     let builder = builder
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_dialog::init());
-    #[cfg(windows)]
-    let builder = builder.manage(update::UpdateRuntime::default());
+        .plugin(tauri_plugin_dialog::init())
+        .manage(update::UpdateRuntime::default());
     builder
         .manage(backup::Pending::default())
         .manage(sources::Sources::default())
         .invoke_handler(tauri::generate_handler![collect, add_note, start_round, set_initial_goal, record_progress, save_game_record, change_progress, shelf_action, delete_work, list_library, get_work, get_round_timeline,
             sources::list_sources, sources::list_store_packages, sources::search_page, sources::get_source_detail, sources::collect_source, sources::read_source_cover, sources::refresh_weread, sources::refresh_qidian,
             #[cfg(windows)] restore_collection,
-            #[cfg(windows)] update::check_app_update,
+            update::check_app_update,
+            #[cfg(target_os = "android")] update::open_android_update,
             #[cfg(windows)] update::download_app_update,
             #[cfg(windows)] update::cancel_app_update_download,
             #[cfg(windows)] update::install_app_update,
