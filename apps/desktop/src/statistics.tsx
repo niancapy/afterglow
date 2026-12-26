@@ -7,6 +7,7 @@ import { Icon } from './components/ui/icon';
 import { Select } from './components/ui/select';
 import { MenuActions } from './context-menu';
 import { isAndroid } from './platform';
+import type { StatsDefaultCategory, WeekStart } from './settings-types';
 import { workMenu, type OpenWork } from './work-dialog';
 import './statistics.css';
 
@@ -14,9 +15,13 @@ type Activity = {work_id: number; title: string; action: string; note: string | 
 type Summary = {wanted: number; active: number; completed: number; completed_rounds: number; completed_works: number};
 type Data = {summary: Record<Category, Summary>; days: Record<string, Activity[]>};
 
-function calendar(year: number) {
+const mondayWeekdays = ['一', '二', '三', '四', '五', '六', '日'] as const;
+const sundayWeekdays = ['日', '一', '二', '三', '四', '五', '六'] as const;
+
+function calendar(year: number, weekStart: WeekStart) {
   const first = new Date(`${String(year).padStart(4, '0')}-01-01T00:00:00Z`);
-  const offset = (first.getUTCDay() + 6) % 7;
+  const day = first.getUTCDay();
+  const offset = weekStart === 'sunday' ? day : (day + 6) % 7;
   const dates: string[] = [];
   for (const cursor = new Date(first); cursor.getUTCFullYear() === year; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
     dates.push(cursor.toISOString().slice(0, 10));
@@ -26,17 +31,37 @@ function calendar(year: number) {
 
 function level(count: number) { return Math.min(4, count); }
 
-export function Statistics({timeZone, openWork, revision}: {timeZone: string; openWork: OpenWork; revision: number}) {
+export function Statistics({
+  timeZone,
+  openWork,
+  revision,
+  weekStart = 'monday',
+  defaultCategory = 'all',
+}: {
+  timeZone: string;
+  openWork: OpenWork;
+  revision: number;
+  weekStart?: WeekStart;
+  defaultCategory?: StatsDefaultCategory;
+}) {
   const setMenu = useContext(MenuActions);
   const today = new Intl.DateTimeFormat('sv-SE', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
   const [year, setYear] = useState(Number(today.slice(0, 4)));
-  const [category, setCategory] = useState<Category | ''>('');
+  const [category, setCategory] = useState<Category | ''>(() => (defaultCategory === 'all' ? '' : defaultCategory));
+  const lastDefaultCategory = useRef(defaultCategory);
+  useEffect(() => {
+    if (lastDefaultCategory.current !== defaultCategory) {
+      lastDefaultCategory.current = defaultCategory;
+      setCategory(defaultCategory === 'all' ? '' : defaultCategory);
+    }
+  }, [defaultCategory]);
   const [selection, select] = useState('');
   const [response, setResponse] = useState<{query: string; data?: Data; error?: string}>();
   const [retry, setRetry] = useState(0);
   const query = `${year}:${category}:${timeZone}`;
   const cells = useRef<HTMLDivElement>(null);
-  const {dates, offset} = useMemo(() => calendar(year), [year]);
+  const {dates, offset} = useMemo(() => calendar(year, weekStart), [year, weekStart]);
+  const weekdays = weekStart === 'sunday' ? sundayWeekdays : mondayWeekdays;
   const weeks = Math.ceil((dates.length + offset) / 7);
   useEffect(() => {
     let current = true;
@@ -71,7 +96,7 @@ export function Statistics({timeZone, openWork, revision}: {timeZone: string; op
     });
     observer.observe(viewport);
     return () => observer.disconnect();
-  }, [selected, data]);
+  }, [selected, data, weekStart]);
 
   function move(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const weeksInRows = getComputedStyle(cells.current!).gridAutoFlow === 'row';
@@ -98,7 +123,7 @@ export function Statistics({timeZone, openWork, revision}: {timeZone: string; op
     <section className="stats-activity"><header><div className="stats-heading"><h2>活动日历</h2>{data && <p className="tnum">全年 {total} 次活动</p>}</div>
       <div className="stats-filters"><div role="group" aria-label="统计年份" className="stats-year">
         <Button variant="ghost" size="icon-sm" aria-label="上一年" disabled={year <= 1} onClick={() => setYear(year - 1)}><Icon name="chevron-left" size={16}/></Button>
-        <span className="tnum">{year} 年</span>
+        <span className="tnum">{year}</span>
         <Button variant="ghost" size="icon-sm" aria-label="下一年" disabled={year >= 9998} onClick={() => setYear(year + 1)}><Icon name="chevron-right" size={16}/></Button></div>
         {isAndroid && <Select size="sm" wrapperClassName="stats-select-wrap" aria-label="统计月份" value={month} onChange={event => select(`${event.target.value}-01`)}>
           {dates.filter(date => date.endsWith('-01')).map(date => <option key={date} value={date.slice(0, 7)}>{Number(date.slice(5, 7))} 月</option>)}
@@ -109,7 +134,7 @@ export function Statistics({timeZone, openWork, revision}: {timeZone: string; op
         <GroupedCard className="stats-months">
           <div className="stats-scroll"><div ref={cells} className="stats-calendar" style={calendarStyle}>
             {!isAndroid && dates.map((date, index) => date.endsWith('-01') && <span key={date} className="month-label tnum" style={{gridColumn: 2 + Math.floor((index + offset) / 7), gridRow: 1}}>{Number(date.slice(5, 7))}月</span>)}
-            {['一', '二', '三', '四', '五', '六', '日'].map((day, index) => <span key={day} className="weekday-label" style={isAndroid ? undefined : {gridColumn: 1, gridRow: index + 2}}>{!isAndroid && '周'}{day}</span>)}
+            {weekdays.map((day, index) => <span key={day} className="weekday-label" style={isAndroid ? undefined : {gridColumn: 1, gridRow: index + 2}}>{!isAndroid && '周'}{day}</span>)}
             <div className="stats-cells" role="group" aria-label="每日活动，方向键切换日期">{visibleDates.map((date, index) => {
               const count = data.days[date]?.length ?? 0;
               const label = `${date}，${count} 次活动`;

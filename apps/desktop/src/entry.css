@@ -59,7 +59,7 @@
 .entry-identity .work-cover {
   width: min(100%, 11.25rem, 26dvh);
   margin-bottom: 1.25rem;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   box-shadow: var(--shadow-card);
 }
 
@@ -103,7 +103,7 @@
   line-height: var(--leading-footnote);
 }
 
-/* 右栏：顶栏分段器 + 独立可滚阅读区 + 吸底半透明操作栏 */
+/* 右栏：无框 2px 余晖底划线顶栏 + 独立可滚阅读区 + 吸底半透明操作栏 */
 .entry-main {
   display: flex;
   flex-direction: column;
@@ -118,7 +118,7 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0 3.75rem 0 var(--entry-space);
-  min-height: 3.75rem;
+  min-height: 3.25rem;
   border-bottom: 1px solid var(--separator);
   background: var(--surface-canvas);
   font-size: var(--text-title-3);
@@ -130,8 +130,87 @@
   margin-left: auto;
 }
 
+/* 顶部「我的记录 / 作品资料」无框 2px 余晖底划线 Tab（与 Android 书架分类导航同源） */
 .entry-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.25rem;
   min-width: 0;
+}
+
+.entry-view-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: var(--text-title-3);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-press) var(--ease-out);
+}
+
+.entry-view-tab::before {
+  content: '';
+  position: absolute;
+  inset: 0 -0.375rem;
+}
+
+.entry-view-tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.25rem;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-ember);
+  opacity: 0;
+  transform: scaleX(0.45);
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-normal) var(--ease-out);
+}
+
+.entry-view-tab:hover:not(:disabled):not([aria-pressed='true']) {
+  color: var(--text-primary);
+}
+
+.entry-view-tab[aria-pressed='true'] {
+  color: var(--text-primary);
+  font-weight: var(--weight-bold);
+}
+
+.entry-view-tab[aria-pressed='true']::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.entry-view-tab:active:not(:disabled) {
+  opacity: 0.72;
+}
+
+.entry-view-tab:disabled {
+  opacity: 0.45;
+}
+
+/* 详情阅读区内卡片统一改用轻暖底槽 --surface-grouped + 1px 发丝线（零厚重投影） */
+.entry-reading [data-slot='grouped-card'],
+.entry-dialog .entry-menu {
+  background: var(--surface-grouped);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
 }
 
 .entry-reading {
@@ -198,16 +277,10 @@
   align-items: center;
   padding: 0.125rem 0.5625rem;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--accent-ember) 12%, transparent);
-  color: color-mix(in srgb, var(--accent-ember) 84%, var(--text-primary));
+  background: var(--accent-ember-tint);
+  color: var(--accent-ember-text);
   font-weight: var(--weight-semibold);
   font-size: var(--text-footnote);
-}
-
-@media (prefers-color-scheme: dark) {
-  .entry-state-badge {
-    color: var(--accent-ember);
-  }
 }
 
 .entry-progress-card {
@@ -387,7 +460,7 @@
 
 .entry-link {
   justify-self: start;
-  color: var(--accent-ember);
+  color: var(--accent-ember-text);
   font-size: var(--text-callout);
   font-weight: var(--weight-medium);
   text-decoration: underline;
@@ -621,9 +694,53 @@
   gap: 1rem;
 }
 
-.entry-goal > :is(.dialog-actions, [role='alert']),
+.entry-goal > :is(.dialog-actions, [role='alert'], .entry-goal-mode, .entry-goal-hint, .entry-goal-full),
 .game-counts > :is(:first-child, p) {
   grid-column: 1 / -1;
+}
+
+.entry-goal-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.entry-goal-mode button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--fill-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-footnote);
+  font-weight: var(--weight-medium);
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.entry-goal-mode button:hover:not(:disabled):not([aria-pressed='true']) {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+
+.entry-goal-mode button[aria-pressed='true'] {
+  background: var(--accent-ember-tint);
+  color: var(--accent-ember-text);
+  font-weight: var(--weight-semibold);
+}
+
+.entry-goal-hint {
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-grouped);
+  border: 1px solid var(--separator);
+  font-size: var(--text-footnote);
+  line-height: var(--leading-footnote);
+  color: var(--text-secondary);
 }
 
 .entry-goal label,
@@ -781,22 +898,43 @@
   font-size: var(--text-callout);
 }
 
-/* 窄屏响应（<= 650px）：平滑过渡为顶部身份条 + 通栏阅读 + 吸底操作栏 */
+/* 窄屏响应（<= 650px）：单行无框顶栏 + 暖纸发丝身份条 + 通栏阅读 + 吸底操作栏 */
 @media (max-width: 650px) {
   .app-dialog.entry-dialog {
     --entry-space: 1rem;
   }
 
+  .entry-dialog > .entry-close {
+    top: 0.375rem;
+    right: 0.625rem;
+  }
+
   .entry-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .entry-main {
+    display: contents;
+  }
+
+  .entry-heading {
+    order: -2;
+    min-height: 3rem;
+    padding: 0 3.25rem 0 var(--entry-space);
+    gap: 0.5rem;
   }
 
   .entry-identity {
+    order: -1;
+    flex: none;
     display: flex;
-    gap: 0.875rem;
-    padding: 1rem 4.25rem 1rem var(--entry-space);
-    max-height: min(27dvh, 11rem);
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.75rem var(--entry-space);
+    max-height: min(22dvh, 8.5rem);
+    background: var(--surface-canvas);
     border-right: 0;
     border-bottom: 1px solid var(--separator);
   }
@@ -806,10 +944,11 @@
   }
 
   .entry-identity .work-cover {
-    width: 3.5rem;
+    width: 3rem;
     flex: none;
     align-self: flex-start;
     margin: 0;
+    border-radius: var(--radius-xs);
   }
 
   .entry-identity h2 {
@@ -818,24 +957,29 @@
   }
 
   .entry-identity p {
-    margin-top: 0.1875rem;
-    line-height: 1.45;
+    margin-top: 0.125rem;
+    font-size: var(--text-footnote);
+    line-height: 1.4;
   }
 
   .entry-source {
-    margin-top: 0.25rem;
+    margin-top: 0.1875rem;
     padding-top: 0;
     border-top: 0;
-  }
-
-  .entry-heading {
-    min-height: 3.25rem;
-    padding-right: 0.75rem;
-    gap: 0.75rem;
+    font-size: var(--text-caption);
   }
 
   .entry-reading {
-    padding-block: 1.125rem;
+    order: 0;
+    flex: 1 1 0;
+    min-height: 0;
+    padding-block: 1rem;
+  }
+
+  .entry-footer {
+    order: 1;
+    flex: none;
+    padding-block: 0.75rem;
   }
 
   .entry-record {
@@ -859,13 +1003,9 @@
   .entry-history-meta {
     column-gap: 0.5rem;
   }
-
-  .entry-footer {
-    padding-block: 0.75rem;
-  }
 }
 
-/* Android 移动端适配（严保 320×640 & 640×320 零横向溢出 + 48px 触控区） */
+/* Android 移动端适配（单行 48px 无框顶栏 + 暖纸紧凑身份区，严保 320×640 & 640×320 零横向溢出） */
 html[data-platform='android'] {
   --entry-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   --entry-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
@@ -916,10 +1056,27 @@ html[data-platform='android'] {
       padding-inline: 0;
     }
 
-    .entry-view-switch [data-slot='segmented-item'] {
-      min-height: 40px;
-      min-width: 4.5rem;
-      padding-inline: 0.75rem;
+    .entry-view-switch {
+      gap: 1.25rem;
+    }
+
+    .entry-view-tab {
+      min-height: 3rem;
+      height: 3rem;
+      min-width: 0;
+      padding-inline: 0;
+      font-size: 1.0625rem;
+      white-space: nowrap;
+    }
+
+    .entry-view-tab::after {
+      bottom: 0.3125rem;
+    }
+
+    .entry-goal-mode button {
+      min-height: 2.5rem;
+      min-width: 0;
+      padding-inline: 0.875rem;
       white-space: nowrap;
     }
 
@@ -973,7 +1130,14 @@ html[data-platform='android'] {
   }
 
   .entry-layout {
+    display: flex;
+    flex-direction: column;
     height: 100%;
+    overflow: hidden;
+  }
+
+  .entry-main {
+    display: contents;
   }
 
   .entry-dialog > .entry-message {
@@ -981,9 +1145,91 @@ html[data-platform='android'] {
     overflow: auto;
   }
 
-  .entry-dialog > .entry-close {
-    top: 0.375rem;
-    right: 0.5rem;
+  /* Android 单行 48px 无框顶栏：左关闭 + 中无框 2px 余晖 Tab + 右 ... 更多 */
+  .app-dialog.entry-dialog > button.entry-close {
+    top: 0;
+    left: 0.25rem;
+    right: auto;
+    z-index: 3;
+    width: 3rem;
+    height: 3rem;
+    min-width: 3rem;
+    min-height: 3rem;
+    padding: 0;
+  }
+
+  .entry-heading {
+    order: -2;
+    min-height: 3rem;
+    height: 3rem;
+    padding: 0 0.25rem 0 3.25rem;
+    gap: 0.25rem;
+    background: var(--surface-canvas);
+    border-bottom: 1px solid var(--separator);
+  }
+
+  .entry-heading:not(:has(.entry-more)) {
+    padding-inline: 3.25rem;
+  }
+
+  .entry-heading .entry-view-switch,
+  .entry-heading > h3 {
+    margin-inline: auto;
+  }
+
+  .app-dialog.entry-dialog .entry-heading button.entry-more {
+    margin-left: 0;
+    width: 3rem;
+    height: 3rem;
+    min-width: 3rem;
+    min-height: 3rem;
+    padding: 0;
+  }
+
+  .entry-identity {
+    order: -1;
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.625rem var(--entry-space) 0.75rem;
+    max-height: min(20dvh, 7.5rem);
+    background: var(--surface-canvas);
+    border-right: 0;
+    border-bottom: 1px solid var(--separator);
+  }
+
+  .entry-identity .work-cover {
+    width: 2.875rem;
+    flex: none;
+    align-self: flex-start;
+    margin: 0;
+    border-radius: var(--radius-xs);
+  }
+
+  .entry-identity h2 {
+    font-size: var(--text-title-2);
+    line-height: 1.3;
+  }
+
+  .entry-identity p {
+    margin-top: 0.125rem;
+    font-size: var(--text-footnote);
+    line-height: 1.35;
+  }
+
+  .entry-source {
+    margin-top: 0.125rem;
+    padding-top: 0;
+    border-top: 0;
+    font-size: var(--text-caption);
+  }
+
+  .entry-reading {
+    order: 0;
+    flex: 1 1 0;
+    min-height: 0;
+    padding-block: 0.875rem;
   }
 
   .entry-actions > button {
@@ -991,6 +1237,8 @@ html[data-platform='android'] {
   }
 
   .entry-footer {
+    order: 1;
+    flex: none;
     padding-block: 0.625rem;
   }
 
@@ -1004,46 +1252,68 @@ html[data-platform='android'] {
       border-radius: 0;
     }
   }
-
-  @media (max-width: 650px) {
-    .entry-identity .work-cover {
-      width: 3.25rem;
-    }
-  }
-
-  @media (max-height: 480px) {
-    .entry-dialog > .entry-close {
-      top: 0.125rem;
-    }
-  }
 }
 
-/* 横屏紧凑视口（含 Android 640×320） */
+/* 横屏紧凑视口（含 Android 640×320）：双栏省高，关闭键与更多键同居右顶栏 */
 @media (min-width: 560px) and (max-width: 650px) and (max-height: 480px) {
-  .entry-layout {
-    grid-template-columns: 26% minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+  html[data-platform='android'] .app-dialog.entry-dialog > button.entry-close,
+  .entry-dialog > .entry-close {
+    top: 0;
+    right: 0.25rem;
+    left: auto;
   }
 
+  html[data-platform='android'] .entry-layout,
+  .entry-layout {
+    display: grid;
+    grid-template-columns: 26% minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  html[data-platform='android'] .entry-main,
+  .entry-main {
+    display: flex;
+  }
+
+  html[data-platform='android'] .entry-identity,
   .entry-identity {
+    order: 0;
     display: block;
     max-height: none;
-    padding: 1rem;
+    padding: 0.875rem;
+    background: var(--surface-sidebar);
     border-right: 1px solid var(--separator);
     border-bottom: 0;
   }
 
+  html[data-platform='android'] .entry-identity .work-cover,
   .entry-identity .work-cover {
     width: min(100%, 25dvh);
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.625rem;
   }
 
+  html[data-platform='android'] .entry-heading,
+  html[data-platform='android'] .entry-heading:not(:has(.entry-more)),
   .entry-layout .entry-heading {
-    padding-right: 3.75rem;
+    order: 0;
+    padding: 0 3.5rem 0 var(--entry-space);
+  }
+
+  html[data-platform='android'] .entry-heading .entry-view-switch,
+  html[data-platform='android'] .entry-heading > h3 {
+    margin-inline: 0;
+  }
+
+  html[data-platform='android'] .app-dialog.entry-dialog .entry-heading button.entry-more,
+  html[data-platform='android'] .entry-heading .entry-more {
+    margin-left: auto;
   }
 }
 
+/* 竖屏极矮视口（软键盘弹起）：整页滚动并固定 48px 顶栏与吸底操作栏 */
 @media (max-width: 559px) and (max-height: 350px) {
+  html[data-platform='android'] .entry-layout,
   .entry-layout {
     display: flex;
     flex-direction: column;
@@ -1056,19 +1326,17 @@ html[data-platform='android'] {
   }
 
   .entry-layout .entry-heading {
-    order: -1;
+    order: -2;
     position: sticky;
     top: 0;
     background: var(--surface-canvas);
-    padding-inline: 0.875rem 4rem;
-    gap: 0.75rem;
-    z-index: 1;
+    z-index: 2;
   }
 
   .entry-layout .entry-identity {
+    order: -1;
     flex: none;
-    max-height: 7rem;
-    padding: 0.75rem 1rem;
+    max-height: 6.5rem;
   }
 
   .entry-reading {
@@ -1079,6 +1347,7 @@ html[data-platform='android'] {
   .entry-footer {
     position: sticky;
     bottom: 0;
+    z-index: 2;
     background: var(--surface-canvas);
   }
 }
@@ -1088,10 +1357,6 @@ html[data-platform='android'] {
     min-height: 48px;
   }
 
-  .entry-dialog > .entry-close {
-    top: 0.25rem;
-  }
-
   .entry-dialog .entry-footer {
     padding-block: 0.5rem;
     max-height: calc(100dvh - 4rem);
@@ -1099,5 +1364,16 @@ html[data-platform='android'] {
 
   .entry-reading {
     padding-block: 0.875rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .entry-view-tab[aria-pressed='true']::after {
+    background: Highlight;
+  }
+
+  .entry-goal-mode button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

@@ -5,7 +5,6 @@ import { Button } from './components/ui/button';
 import { GroupedCard } from './components/ui/grouped-card';
 import { Icon } from './components/ui/icon';
 import { Input } from './components/ui/input';
-import { SegmentedControl } from './components/ui/segmented-control';
 import { Textarea } from './components/ui/textarea';
 import type { MenuAction } from './context-menu';
 import { cancelEditor, Dialog, DiscardDialog, revealDialogError } from './dialog';
@@ -14,6 +13,7 @@ import { PositionEditor } from './entry-actions';
 import { GameRecord, type GameData } from './game-record';
 import { quantity } from './quantity';
 import { RoundHistory } from './round-history';
+import type { DefaultProgressMode } from './settings-types';
 
 export type CompletedPass = {round_id: number; pass_number: number; day: string | null; unit: string | null};
 export function passLabel(value: number) { return `${'〇一二三四五六七八九十'[value] ?? value}刷`; }
@@ -60,9 +60,10 @@ function useEventId() {
   return id;
 }
 
-function Work({row, saved, reload, deleted, timeZone, joined, pass, action}: {
+function Work({row, saved, reload, deleted, timeZone, joined, pass, action, defaultProgressMode}: {
   row: WorkDetail; saved: () => Promise<void>; reload: (verify?: (next:WorkDetail) => void) => Promise<void>;
   deleted: () => Promise<void>; timeZone: string; joined: boolean; pass?: CompletedPass; action?: WorkAction;
+  defaultProgressMode: DefaultProgressMode;
 }) {
   const [view, setView] = useState<DetailView>(action === 'info' ? '作品资料' : '我的记录');
   const [editor, setEditor] = useState<'note' | 'progress' | 'more' | 'delete' | null>(() => {
@@ -70,6 +71,7 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass, action}: {
     if (action === 'progress' && row.active && !tracksPosition(row)) return 'progress';
     return action === 'note' || action === 'more' ? action : null;
   });
+  const [goalMode, setGoalMode] = useState<'ongoing' | 'fixed'>(() => (row.target_scaled ? 'fixed' : 'ongoing'));
   const [revision, setRevision] = useState(0);
   const [text, setText] = useState('');
   const [positionDraft, setPositionDraft] = useState<{roundId: number | null; value: string}>();
@@ -94,6 +96,15 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass, action}: {
     try {
       await invoke(command, {...args, workId:row.work_id, revision:row.revision});
       if (command === 'delete_work') { await deleted(); return; }
+      const startedNewRound =
+        command === 'start_round' ||
+        (command === 'shelf_action' &&
+          (args.action === 'start_archived' ||
+            (typeof args.action === 'object' && args.action !== null && 'restart' in args.action))) ||
+        (command === 'change_progress' &&
+          typeof args.choice === 'object' &&
+          args.choice !== null &&
+          'restart' in args.choice);
       setConfirm(null);
       setSelected(undefined);
       if (command === 'shelf_action') actionId.current = crypto.randomUUID();
@@ -104,6 +115,10 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass, action}: {
       setEditor(null);
       await saved();
       if (command === 'record_progress') setPositionDraft(undefined);
+      if (defaultProgressMode === 'ongoing' && !row.game && startedNewRound) {
+        setGoalMode('ongoing');
+        setEditor('progress');
+      }
       setRevision(value => value + 1);
     } catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
@@ -121,7 +136,12 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass, action}: {
   const progressTitle = row.game ? '自定义进度' : '进度设置';
   const finishLabel = row.game ? '结束本轮' : `结束${verb}`;
   const finish = () => row.target_scaled && BigInt(row.target_scaled) > BigInt(row.position_scaled) ? setConfirm('finish') : void shelfAction({finish:{position:row.position_scaled,target:row.target_scaled}});
-  function openEditor(next: typeof editor) { setError(''); setConfirm(null); setEditor(next); }
+  function openEditor(next: typeof editor) {
+    setError('');
+    setConfirm(null);
+    if (next === 'progress') setGoalMode(row.target_scaled ? 'fixed' : 'ongoing');
+    setEditor(next);
+  }
   const closePanel = () => {
     if (busy) return;
     if (editor === 'note' && text.trim()) {setDiscard(true); return;}
@@ -145,6 +165,7 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass, action}: {
   }}>重新载入</Button></div>;
   const showControls = view === '我的记录' && !historic;
   const editingGoal = editor === 'progress' && row.active && row.position_scaled === '0';
+  const guideOngoing = defaultProgressMode === 'ongoing' && !row.game && !row.unit && !row.target_scaled;
   const controls = <>{!editor && !confirm && failure}
     <div className="entry-actions">
       {tracking ? <PositionEditor row={row} busy={busy} autoFocus={action === 'progress'} value={position ?? savedPosition}
@@ -171,8 +192,12 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass, action}: {
   return <><EntryLayout entry={row} busy={busy} menu={menu} readingKey={`${view}-${historic?.round_id}-${revision}`}
     draft={tracking && position !== undefined && position !== savedPosition ? '累计进度' : undefined}
     asset={row.cover_key ? {workId:row.work_id} : null} footer={showControls && controls} heading={<>
-      <SegmentedControl mode="selection" size="sm" ariaLabel="详情视图" className="entry-view-switch"
-        value={view} onValueChange={setView} disabled={busy} options={viewOptions}/>
+      <div role="group" aria-label="详情视图" className="entry-view-switch">
+        {viewOptions.map(option => (
+          <button key={option.value} type="button" className="entry-view-tab" aria-pressed={view === option.value}
+            disabled={busy} onClick={() => setView(option.value)}>{option.label}</button>
+        ))}
+      </div>
       <Button className="entry-more" variant="ghost" size="icon" title="记录设置" aria-label="记录设置" aria-haspopup="dialog" disabled={busy} onClick={() => openEditor('more')}><Icon name="more" size={18}/></Button>
     </>}>
     {view === '作品资料' ? <EntryInfo entry={row}/> : historic ? <div className="entry-record">
@@ -223,9 +248,18 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass, action}: {
     }}/>}
     {editor === 'progress' && <>{row.game && <p className="entry-muted mb-3">单独记录本轮进度。设定总量后，达到目标会结束本轮。</p>}{editingGoal && <form key={row.round_id} aria-busy={busy} className="entry-goal" onSubmit={event => {
       event.preventDefault(); const fields = new FormData(event.currentTarget);
-      void write('set_initial_goal', { roundId: row.round_id, unit: fields.get('unit'), target: fields.get('target') || null });
-    }}><label>进度单位<Input data-autofocus data-draft="进度设置" required disabled={busy} name="unit" defaultValue={row.unit ?? defaultUnit} /></label>
-      <label>总量<Input className="tnum" data-draft="进度设置" disabled={busy} name="target" inputMode="decimal" placeholder="留空则持续记录" defaultValue={row.target_scaled ? quantity(row.target_scaled) : ''} /></label>
+      const target = guideOngoing && goalMode === 'ongoing' ? null : (fields.get('target') || null);
+      void write('set_initial_goal', { roundId: row.round_id, unit: fields.get('unit'), target });
+    }}>
+      {guideOngoing && <>
+        <div role="group" aria-label="追踪方式" className="entry-goal-mode">
+          <button type="button" aria-pressed={goalMode === 'ongoing'} disabled={busy} onClick={() => setGoalMode('ongoing')}>持续记录</button>
+          <button type="button" aria-pressed={goalMode === 'fixed'} disabled={busy} onClick={() => setGoalMode('fixed')}>设定总量</button>
+        </div>
+        {goalMode === 'ongoing' && <p role="status" className="entry-goal-hint">已按默认设置预选「持续记录」，保存后按「{defaultUnit}」持续累计。</p>}
+      </>}
+      <label className={guideOngoing && goalMode === 'ongoing' ? 'entry-goal-full' : undefined}>进度单位<Input data-autofocus data-draft="进度设置" required disabled={busy} name="unit" defaultValue={row.unit ?? defaultUnit} /></label>
+      {(!guideOngoing || goalMode === 'fixed') && <label>总量<Input className="tnum" data-draft="进度设置" disabled={busy} name="target" inputMode="decimal" placeholder="留空则持续记录" defaultValue={row.target_scaled ? quantity(row.target_scaled) : ''} /></label>}
       {failure}
       <div className="dialog-actions flex justify-end gap-2">
         <Button type="button" variant="ghost" disabled={busy} onClick={cancelEditor}>取消</Button>
@@ -239,8 +273,8 @@ function Work({row, saved, reload, deleted, timeZone, joined, pass, action}: {
 }
 
 export type CandidatePanel = {title: string; content: ReactNode};
-export function WorkDialog({ workId, candidate, saved, close, timeZone, joined = false, pass, action }: Partial<WorkTarget> & {
-  candidate?: CandidatePanel; saved: (work?: Row) => Promise<void>; close: () => void; timeZone: string;
+export function WorkDialog({ workId, candidate, saved, close, timeZone, joined = false, pass, action, defaultProgressMode = 'ask' }: Partial<WorkTarget> & {
+  candidate?: CandidatePanel; saved: (work?: Row) => Promise<void>; close: () => void; timeZone: string; defaultProgressMode?: DefaultProgressMode;
 }) {
   const [row, setRow] = useState<WorkDetail>();
   const [error, setError] = useState('');
@@ -262,6 +296,6 @@ export function WorkDialog({ workId, candidate, saved, close, timeZone, joined =
   }
   return <Dialog entry title={current?.title ?? candidate?.title ?? '条目详情'} close={close}>
     {error && <p className="entry-message" role="alert">读取收藏失败：{error} <Button onClick={() => retry(count => count + 1)}>重试</Button></p>}
-    {current ? <Work key={current.work_id} row={current} pass={pass} action={action} timeZone={timeZone} joined={joined} reload={reload} deleted={async () => {close(); await saved();}} saved={() => reload(undefined, true)} /> : candidate?.content ?? (!error && <p className="entry-message">正在读取收藏…</p>)}
+    {current ? <Work key={current.work_id} row={current} pass={pass} action={action} timeZone={timeZone} joined={joined} defaultProgressMode={defaultProgressMode} reload={reload} deleted={async () => {close(); await saved();}} saved={() => reload(undefined, true)} /> : candidate?.content ?? (!error && <p className="entry-message">正在读取收藏…</p>)}
   </Dialog>;
 }
