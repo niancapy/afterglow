@@ -5,9 +5,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { categories, categoryTerms, CollectForm, type Category } from './collect';
 import { Button } from './components/ui/button';
 import { Icon, type IconName } from './components/ui/icon';
-import { SegmentedControl } from './components/ui/segmented-control';
 import { DesktopMenu, type MenuAction } from './context-menu';
 import { Dialog } from './dialog';
+import { Input } from './components/ui/input';
 import { WorkDialog, type Row, type CandidatePanel, type OpenWork, type WorkTarget } from './work-dialog';
 import { Search } from './search';
 import { SearchSourceDialog } from './source-settings';
@@ -77,6 +77,10 @@ function App() {
   const [settingsReady, setSettingsReady] = useState(false);
   const [savingLayout, setSavingLayout] = useState(false);
   const [layoutError, setLayoutError] = useState('');
+  const [findOpen, setFindOpen] = useState(false);
+  const findTrigger = useRef<HTMLButtonElement>(null);
+  const androidFindInput = useRef<HTMLInputElement>(null);
+  const restoreFindFocus = useRef(false);
   const revision = useRef(0);
   const displayedRevision = revision.current;
   async function workSaved(work?: Row) {
@@ -114,9 +118,11 @@ function App() {
   }
   function openSettings() {
     if (page in categories && !inSettings) scrollPositions.current[page] = workspace.current!.scrollTop;
+    setFindOpen(false);
     setInSettings(true);
   }
   const navigate = useCallback((next: Page, keyword = '') => {
+    setFindOpen(false);
     if (isAndroid && !inSettings && page === next) {
       workspace.current!.scrollTop = 0;
       return;
@@ -146,6 +152,37 @@ function App() {
   const close = () => setOverlay(null);
   const openWork = useCallback<OpenWork>((workId, pass, action) => setOverlay({workId, pass, action}), []);
   const shelf = page in categories;
+  const emptyShelf = !loading && !error && !rows.some(row => row.category === category);
+  const shelfFindActive = isAndroid && shelf && !emptyShelf && (findOpen || Boolean(view.keyword));
+  const openFind = useCallback(() => {
+    setFindOpen(true);
+  }, []);
+  const closeFind = useCallback((clearFilter = false) => {
+    restoreFindFocus.current = true;
+    setFindOpen(false);
+    if (clearFilter) updateView({filter:'all', keyword:''});
+    else if (view.keyword) updateView({filter:view.filter, keyword:''});
+  }, [updateView, view.filter, view.keyword]);
+  useLayoutEffect(() => {
+    if (findOpen && shelfFindActive) {
+      androidFindInput.current?.focus({preventScroll:true});
+      androidFindInput.current?.select();
+    } else if (!shelfFindActive && restoreFindFocus.current) {
+      restoreFindFocus.current = false;
+      findTrigger.current?.focus({preventScroll:true});
+    }
+  }, [findOpen, shelfFindActive]);
+  useEffect(() => {
+    if (!isAndroid || !shelf || emptyShelf || inSettings) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f' || event.isComposing || event.altKey || event.shiftKey) return;
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      openFind();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shelf, emptyShelf, inSettings, openFind]);
   useEffect(() => {
     if (!isAndroid) return;
     function onBack(event: Event) {
@@ -154,14 +191,14 @@ function App() {
       if (top) top.dispatchEvent(new Event('cancel', {cancelable:true}));
       else if (inSettings) back();
       else if (sourceBack.current) sourceBack.current.click();
+      else if (shelfFindActive) closeFind();
       else if (!shelf) navigate(category);
       else return;
       event.preventDefault();
     }
     window.addEventListener('afterglow-back', onBack);
     return () => window.removeEventListener('afterglow-back', onBack);
-  }, [inSettings, back, shelf, navigate, category]);
-  const emptyShelf = !loading && !error && !rows.some(row => row.category === category);
+  }, [inSettings, back, shelfFindActive, closeFind, shelf, navigate, category]);
   const search = () => navigate('search');
   const manual = () => setOverlay({manual:category});
   const sources = () => setOverlay('sources');
@@ -185,8 +222,8 @@ function App() {
   }
   const collectActions = <div className="collect-actions">
     {(!isAndroid || emptyShelf) && <Button onClick={search}><Icon name="search"/>搜索并加入</Button>}
-    <Button variant={isAndroid && !emptyShelf ? 'default' : 'outline'} aria-label="手动收藏" onClick={manual}>
-      <Icon name="plus"/><span>手动收藏</span>
+    <Button variant={isAndroid && !emptyShelf ? 'ghost' : 'outline'} aria-label="手动收藏" onClick={manual}>
+      <Icon name="plus" strokeWidth={isAndroid && !emptyShelf ? 2.1 : undefined}/><span>手动收藏</span>
     </Button>
   </div>;
   const categoryKeys = Object.keys(categories) as Category[];
@@ -229,35 +266,69 @@ function App() {
       </button></Tooltip.Trigger><Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={6}>同步设置：{phases[phase]}</Tooltip.Content></Tooltip.Portal>
     </Tooltip.Root>}</div></aside></Tooltip.Provider>
     </>}
-    <main key={page} ref={workspace} hidden={inSettings} className="workspace"><header className="page-header">
+    <main key={page} ref={workspace} hidden={inSettings} className="workspace"><header className={shelfFindActive ? 'page-header shelf-searching' : 'page-header'}>
       <h1 className={isAndroid && shelf ? 'sr-only' : undefined}>{pages[page]}</h1>
-      {isAndroid && shelf && <SegmentedControl
-        mode="navigation"
-        ariaLabel="收藏类别"
-        className="collection-nav"
-        value={category}
-        onValueChange={next => navigate(next)}
-        options={categoryKeys.map(key => ({value: key, label: categories[key]}))}
-      />}
-      {shelf && !emptyShelf && <div className="shelf-actions">{!isAndroid && collectActions}
-        {!inSettings && <label className="layout-select" title="切换收藏布局">
-          <Icon name={layoutIcons[preferences.layout]} size={16} strokeWidth={1.7}/>
-          <span className="layout-name" aria-hidden="true">{layouts[preferences.layout]}</span>
-          <Icon name="chevron-down" size={13} strokeWidth={1.75} className="layout-chevron"/>
-          <select aria-label="收藏布局" value={preferences.layout} disabled={!settingsReady || savingLayout}
-            onChange={event => void changeLayout(event.target.value as Layout)}>
-            {Object.entries(layouts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>}
-        {isAndroid && collectActions}
-      </div>}
+      {shelfFindActive ? <div className="shelf-search-bar">
+        <div className="shelf-find">
+          <Icon name="search" size={15} strokeWidth={1.8}/>
+          <Input
+            ref={androidFindInput}
+            aria-label="筛选本机收藏"
+            aria-keyshortcuts="Control+f Meta+f"
+            enterKeyHint="search"
+            placeholder="筛选标题、版本或感想"
+            value={view.keyword}
+            onChange={event => updateView({filter:view.filter, keyword:event.target.value})}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeFind();
+              }
+              if (event.key === 'Enter' && view.keyword.trim()) {
+                event.preventDefault();
+                event.currentTarget.closest('main')?.querySelector<HTMLButtonElement>('.shelf-card')?.click();
+              }
+            }}
+          />
+          {view.keyword && <button
+            type="button"
+            className="shelf-find-clear"
+            aria-label="清空筛选词"
+            onClick={() => {
+              updateView({filter:view.filter, keyword:''});
+              androidFindInput.current?.focus({preventScroll:true});
+            }}
+          ><Icon name="close" size={13} strokeWidth={2.2}/></button>}
+        </div>
+        <button type="button" className="shelf-search-cancel" onClick={() => closeFind()}>取消</button>
+      </div> : <>
+        {isAndroid && shelf && <nav aria-label="收藏类别" className="collection-nav">
+          {categoryKeys.map(key => <button key={key} type="button" aria-current={category === key ? 'page' : undefined} onClick={() => navigate(key)}>{categories[key]}</button>)}
+        </nav>}
+        {shelf && !emptyShelf && <div className="shelf-actions">{!isAndroid && collectActions}
+          {isAndroid && <button type="button" ref={findTrigger} className="shelf-icon-btn" aria-label="筛选本机收藏" onClick={openFind}>
+            <Icon name="search" size={18} strokeWidth={1.8}/>
+          </button>}
+          {!inSettings && <label className="layout-select" title="切换收藏布局">
+            <Icon name={layoutIcons[preferences.layout]} size={isAndroid ? 17 : 16} strokeWidth={1.75}/>
+            <span className="layout-name" aria-hidden="true">{layouts[preferences.layout]}</span>
+            <Icon name="chevron-down" size={13} strokeWidth={1.75} className="layout-chevron"/>
+            <select aria-label="收藏布局" value={preferences.layout} disabled={!settingsReady || savingLayout}
+              onChange={event => void changeLayout(event.target.value as Layout)}>
+              {Object.entries(layouts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>}
+          {isAndroid && collectActions}
+        </div>}
+      </>}
       {page === 'search' && <Button variant="outline" aria-haspopup="dialog" disabled={!settingsReady} onClick={sources}><Icon name="settings"/>数据源设置</Button>}</header>
       {error && <p role="alert">{error} <Button variant="outline" onClick={refresh}>重试</Button></p>}
       {!error && issues.length > 0 && <div role="alert"><p>部分收藏无法读取，以下文件需要检查。</p><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul><Button variant="outline" onClick={refresh}>重新读取收藏</Button></div>}
       {shelf && layoutError && <p role="alert">{layoutError}</p>}
       {shelf && (!error || rows.length > 0) && (loading && !rows.length ? <p role="status">正在读取收藏…</p> :
         <Shelf rows={rows} category={category} layout={preferences.layout} openWork={openWork} emptyActions={emptyShelf && collectActions}
-          view={view} updateView={updateView} searchElsewhere={searchElsewhere}/>)}
+          view={view} updateView={updateView} searchElsewhere={searchElsewhere} onClearSearch={isAndroid ? () => closeFind(true) : undefined}/>)}
       {page === 'search' && settingsError && <p role="alert">{settingsError} <Button onClick={readPreferences}>重试</Button></p>}
       {page === 'search' && settingsReady && <Search back={sourceBack} initialKeyword={searchTerm} category={category} preferences={preferences} rows={rows} libraryReady={!loading && !error} openCandidate={setOverlay} openWork={openWork} reloadLibrary={refresh} manual={(selected,initialTitle) => setOverlay({manual:selected,initialTitle})} collected={async id => {setOverlay({workId:id, joined:true}); await refresh();}}/>}
       {page === 'statistics' && <Statistics timeZone={preferences.timeZone} openWork={openWork} revision={revision.current}/>}

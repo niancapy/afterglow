@@ -117,6 +117,26 @@ export async function checkAndroidCollection(page, origin) {
   await card.getByText('累计 9 / 12 章',{exact:true}).waitFor();
   await card.getByText('从这里接着读',{exact:true}).waitFor();
   await checkLayout(page);
+  const findTrigger = page.getByRole('button',{name:'筛选本机收藏',exact:true});
+  const findInput = page.getByRole('textbox',{name:'筛选本机收藏'});
+  assert.equal(await findInput.count(),0);
+  await findTrigger.tap();
+  await findInput.waitFor();
+  assert.ok(await findInput.evaluate(el => el === document.activeElement));
+  await checkLayout(page);
+  await findInput.fill('不存在的书名');
+  await page.getByRole('heading',{name:'当前筛选下没有匹配的作品'}).waitFor();
+  await tap('清空筛选词');
+  assert.equal(await findInput.inputValue(),'');
+  await findInput.fill('海边');
+  await back(page);
+  await findInput.waitFor({state:'hidden'});
+  await card.waitFor();
+  await findTrigger.tap();
+  await findInput.waitFor();
+  await tap('取消');
+  await findInput.waitFor({state:'hidden'});
+  await checkLayout(page);
   await checkAndroidRoot(page);
 }
 

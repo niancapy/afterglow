@@ -44,11 +44,12 @@ const ShelfCard = memo(function ShelfCard({ row, pass, layout, openWork }: {
   );
 });
 
-export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emptyActions, view, updateView, searchElsewhere }: {
+export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emptyActions, view, updateView, searchElsewhere, onClearSearch }: {
   emptyActions: ReactNode;
   view: ShelfView;
   updateView: (view: ShelfView) => void;
   searchElsewhere: (keyword: string) => void;
+  onClearSearch?: () => void;
   rows: Row[];
   category: Category;
   layout: Layout;
@@ -57,6 +58,7 @@ export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emp
   const { filter, keyword } = view;
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
+    if (isAndroid) return;
     function find(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f' || event.isComposing || event.altKey || event.shiftKey) return;
       if (!input.current?.getClientRects().length || document.querySelector('dialog[open]')) return;
@@ -165,31 +167,33 @@ export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emp
             </button>
           ))}
         </div>
-        <div className="shelf-find">
-          <Icon name="search" size={15} strokeWidth={1.75} />
-          <Input
-            ref={input}
-            aria-label="筛选本机收藏"
-            aria-keyshortcuts="Control+f Meta+f"
-            enterKeyHint="search"
-            placeholder="筛选标题、版本或感想"
-            value={keyword}
-            onChange={event => updateView({ filter, keyword: event.target.value })}
-            onKeyDown={event => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === 'Escape' && keyword) clearKeyword();
-              if (event.key === 'Enter' && query) {
-                event.preventDefault();
-                event.currentTarget.closest('main')?.querySelector<HTMLButtonElement>('.shelf-card')?.click();
-              }
-            }}
-          />
-          {keyword ? (
-            <Button variant="ghost" size="xs" onClick={clearKeyword}>清空</Button>
-          ) : (
-            !isAndroid && <kbd aria-hidden="true">Ctrl F</kbd>
-          )}
-        </div>
+        {!isAndroid && (
+          <div className="shelf-find">
+            <Icon name="search" size={15} strokeWidth={1.75} />
+            <Input
+              ref={input}
+              aria-label="筛选本机收藏"
+              aria-keyshortcuts="Control+f Meta+f"
+              enterKeyHint="search"
+              placeholder="筛选标题、版本或感想"
+              value={keyword}
+              onChange={event => updateView({ filter, keyword: event.target.value })}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Escape' && keyword) clearKeyword();
+                if (event.key === 'Enter' && query) {
+                  event.preventDefault();
+                  event.currentTarget.closest('main')?.querySelector<HTMLButtonElement>('.shelf-card')?.click();
+                }
+              }}
+            />
+            {keyword ? (
+              <Button variant="ghost" size="xs" onClick={clearKeyword}>清空</Button>
+            ) : (
+              <kbd aria-hidden="true">Ctrl F</kbd>
+            )}
+          </div>
+        )}
       </div>
       {query && <p className="match-count tnum" role="status">匹配 {visibleIds.size} 部作品</p>}
       {sections}
@@ -204,8 +208,12 @@ export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emp
                 <Button
                   variant="link"
                   onClick={() => {
-                    updateView({ filter: 'all', keyword: '' });
-                    input.current?.focus();
+                    if (onClearSearch) {
+                      onClearSearch();
+                    } else {
+                      updateView({ filter: 'all', keyword: '' });
+                      input.current?.focus();
+                    }
                   }}
                 >
                   清空筛选
