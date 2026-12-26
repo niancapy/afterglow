@@ -751,7 +751,7 @@ export function ImportExportSettingsSubpage({
       {/* 卡片 3：豆瓣 ID 同步（公开主页拉取） */}
       <ListGroup
         title="豆瓣 ID 同步"
-        footer="仅读取豆瓣公开主页与 RSS 动态，无需登录密码或 Cookie。数据源中仅 Bangumi 遵循软件代理设置。豆瓣、微信读书同步与检查更新均直连。"
+        footer="仅读取豆瓣公开主页与 RSS 动态，无需登录密码或 Cookie。软件内的网络代理仅作用于 Bangumi，豆瓣、微信读书同步与 Android 检查更新均为直连，Windows 检查更新默认沿用系统代理。"
       >
         <ListRow className="settings-row-stack">
           <label className="grid gap-1.5 font-medium text-foreground">

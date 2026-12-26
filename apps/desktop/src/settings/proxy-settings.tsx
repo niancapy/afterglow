@@ -62,7 +62,7 @@ export function ProxySettingsSubpage({
           aria-label="网络代理"
           title="网络代理"
           headerAction={<span className="settings-hint">保存后生效</span>}
-          footer="数据源中仅 Bangumi 遵循软件代理设置。豆瓣、微信读书同步与检查更新均直连。读取本机收藏时不会自动联网。"
+          footer="软件内的网络代理仅作用于 Bangumi。Windows 检查更新默认沿用系统代理，Android 检查更新与豆瓣、微信读书同步均为直连。读取本机收藏时不会自动联网。"
         >
           {(Object.keys(proxyModes) as Proxy['mode'][]).map(option => (
             <ListRow key={option} interactive className="settings-row-flush">

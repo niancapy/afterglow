@@ -46,7 +46,9 @@
 
   /* --- Browser Surfaces / 选区、滚动条与窗口控件 --- */
   --selection-bg: rgba(229, 138, 83, 0.28);
-  --window-close-hover: #c42b1c;
+  --window-close-hover-bg: rgba(197, 48, 43, 0.12);
+  --window-close-active-bg: rgba(197, 48, 43, 0.2);
+  --window-close-hover-fg: #a6221e;
   --scrollbar-thumb: rgba(30, 42, 58, 0.2);
   --scrollbar-thumb-hover: rgba(30, 42, 58, 0.34);
 
@@ -190,7 +192,9 @@
     --semantic-warning: #e9a94b;
 
     --selection-bg: rgba(232, 130, 85, 0.3);
-    --window-close-hover: #d93a2b;
+    --window-close-hover-bg: rgba(240, 100, 93, 0.18);
+    --window-close-active-bg: rgba(240, 100, 93, 0.28);
+    --window-close-hover-fg: #ff8a84;
     --scrollbar-thumb: rgba(242, 238, 230, 0.22);
     --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
 
@@ -243,7 +247,9 @@
   --semantic-warning: #a96012;
 
   --selection-bg: rgba(229, 138, 83, 0.28);
-  --window-close-hover: #c42b1c;
+  --window-close-hover-bg: rgba(197, 48, 43, 0.12);
+  --window-close-active-bg: rgba(197, 48, 43, 0.2);
+  --window-close-hover-fg: #a6221e;
   --scrollbar-thumb: rgba(30, 42, 58, 0.2);
   --scrollbar-thumb-hover: rgba(30, 42, 58, 0.34);
 
@@ -295,7 +301,9 @@
   --semantic-warning: #e9a94b;
 
   --selection-bg: rgba(232, 130, 85, 0.3);
-  --window-close-hover: #d93a2b;
+  --window-close-hover-bg: rgba(240, 100, 93, 0.18);
+  --window-close-active-bg: rgba(240, 100, 93, 0.28);
+  --window-close-hover-fg: #ff8a84;
   --scrollbar-thumb: rgba(242, 238, 230, 0.22);
   --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
 

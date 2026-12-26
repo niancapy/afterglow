@@ -183,6 +183,7 @@ export function Settings({
 }) {
   const prefs = normalizePreferences(value);
   const saving = operation !== null;
+  const navLocked = saving || sync.busy;
   const scrollContainer = useRef<HTMLDivElement>(null);
   const lastControl = useRef<HTMLElement | null>(null);
   const pending = saving || sync.busy || sync.saving;
@@ -242,27 +243,27 @@ export function Settings({
   useEffect(() => {
     if (resetSignal === undefined || resetSignal === prevResetRef.current) return;
     prevResetRef.current = resetSignal;
-    if (!saving) {
+    if (!navLocked) {
       setActiveSubpage(null);
       setSection?.(null);
       if (scrollContainer.current) scrollContainer.current.scrollTop = 0;
     }
-  }, [resetSignal, saving, setSection]);
+  }, [resetSignal, navLocked, setSection]);
 
   const openSubpage = useCallback(
     (subpage: SettingsSubpage) => {
-      if (saving) return;
+      if (navLocked) return;
       setActiveSubpage(subpage);
       setSection?.(subpage);
     },
-    [saving, setSection]
+    [navLocked, setSection]
   );
 
   const goHome = useCallback(() => {
-    if (saving) return;
+    if (navLocked) return;
     setActiveSubpage(null);
     setSection?.(null);
-  }, [saving, setSection]);
+  }, [navLocked, setSection]);
 
   useLayoutEffect(() => {
     if (scrollContainer.current) scrollContainer.current.scrollTop = 0;
@@ -352,7 +353,7 @@ export function Settings({
   }
 
   async function handleUpdateRowClick() {
-    if (saving || update.state.status === 'checking') return;
+    if (navLocked || update.state.status === 'checking') return;
     const status = update.state.status;
     if (status === 'idle' || status === 'up-to-date' || status === 'check-error') {
       const outcome = await update.check({ manual: true });
@@ -416,7 +417,7 @@ export function Settings({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    disabled={saving}
+                    disabled={navLocked}
                     aria-label="返回之前页面"
                     onClick={back}
                   >
@@ -434,21 +435,21 @@ export function Settings({
                   icon="palette"
                   title="通用与外观"
                   value={themeLabels[prefs.theme]}
-                  disabled={saving}
+                  disabled={navLocked}
                   onClick={() => openSubpage('通用与外观')}
                 />
                 <ListLinkRow
                   icon="grid"
                   title="视图与书架"
                   value={layouts[prefs.layout]}
-                  disabled={saving}
+                  disabled={navLocked}
                   onClick={() => openSubpage('视图与书架')}
                 />
                 <ListLinkRow
                   icon="calendar"
                   title="记录与统计"
                   value={prefs.weekStart === 'sunday' ? '周日' : '周一'}
-                  disabled={saving}
+                  disabled={navLocked}
                   onClick={() => openSubpage('记录与统计')}
                 />
               </ListGroup>
@@ -461,14 +462,14 @@ export function Settings({
                   value={sourceEnabledSummary.value}
                   valueTone={sourceEnabledSummary.tone}
                   badge={sourceEnabledSummary.badge}
-                  disabled={saving}
+                  disabled={navLocked}
                   onClick={() => openSubpage('数据源管理')}
                 />
                 <ListLinkRow
                   icon="arrow-left-right"
                   title="导入导出"
                   value="备份 · CSV · 同步"
-                  disabled={saving}
+                  disabled={navLocked}
                   onClick={() => openSubpage('导入导出')}
                 />
                 {!isAndroid && (
@@ -478,7 +479,7 @@ export function Settings({
                     value={syncSummary.label}
                     valueTone={syncSummary.tone}
                     badge={syncSummary.badge}
-                    disabled={saving}
+                    disabled={navLocked}
                     onClick={() => openSubpage('云同步设置')}
                   />
                 )}
@@ -490,7 +491,7 @@ export function Settings({
                   icon="globe"
                   title="网络与代理"
                   value={proxySummaryLabels[prefs.proxy.mode]}
-                  disabled={saving}
+                  disabled={navLocked}
                   onClick={() => openSubpage('网络与代理')}
                 />
               </ListGroup>
@@ -508,13 +509,13 @@ export function Settings({
                       <Icon name="refresh" size={14} className="sync-spin" />
                     ) : undefined
                   }
-                  disabled={saving || updateSummary.checking}
+                  disabled={navLocked || updateSummary.checking}
                   onClick={() => void handleUpdateRowClick()}
                 />
                 <ListLinkRow
                   icon="info"
                   title="关于余韵"
-                  disabled={saving}
+                  disabled={navLocked}
                   onClick={() => openSubpage('关于余韵')}
                 />
               </ListGroup>
@@ -530,7 +531,7 @@ export function Settings({
                   variant="ghost"
                   size="sm"
                   className="settings-back-btn"
-                  disabled={saving}
+                  disabled={navLocked}
                   aria-label="返回设置"
                   onClick={goHome}
                 >

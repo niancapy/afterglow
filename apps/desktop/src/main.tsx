@@ -193,6 +193,7 @@ function App() {
   }, []);
 
   const sync = useSync(refresh);
+  const navLocked = Boolean(operation) || sync.busy;
   const phase = sync.busy ? 'running' : sync.status?.phase ?? 'unconfigured';
   const [syncBanner, setSyncBanner] = useState<SyncBanner | null>(null);
   const prevSyncPhase = useRef(phase);
@@ -297,6 +298,7 @@ function App() {
 
   const openSettings = useCallback(
     (target?: SettingsSection) => {
+      if (navLocked) return;
       userNavigated.current = true;
       if (page in categories && !inSettings) scrollPositions.current[page] = workspace.current!.scrollTop;
       setFindOpen(false);
@@ -306,20 +308,19 @@ function App() {
         return;
       }
       if (inSettings) {
-        if (!operation) {
-          setSection(null);
-          setSettingsResetSignal(count => count + 1);
-        }
+        setSection(null);
+        setSettingsResetSignal(count => count + 1);
         return;
       }
       setSection(null);
       setInSettings(true);
     },
-    [inSettings, operation, page]
+    [inSettings, navLocked, page]
   );
 
   const navigate = useCallback(
     (next: Page, keyword = '') => {
+      if (navLocked) return;
       userNavigated.current = true;
       setFindOpen(false);
       if (isAndroid && !inSettings && page === next) {
@@ -339,7 +340,7 @@ function App() {
       }
       setPage(next);
     },
-    [category, inSettings, page]
+    [category, inSettings, navLocked, page]
   );
 
   useLayoutEffect(() => {
@@ -359,11 +360,11 @@ function App() {
   const searchElsewhere = useCallback((keyword: string) => navigate('search', keyword), [navigate]);
 
   const back = useCallback(() => {
-    if (operation) return;
+    if (navLocked) return;
     setInSettings(false);
     setSection(null);
     settingsTrigger.current?.focus({ preventScroll: true });
-  }, [operation]);
+  }, [navLocked]);
 
   const close = () => setOverlay(null);
   const openWork = useCallback<OpenWork>((workId, pass, action) => setOverlay({ workId, pass, action }), []);
@@ -446,14 +447,14 @@ function App() {
 
   const menu: MenuAction[] = [];
   if (inSettings) {
-    menu.push({ label: '返回之前页面', run: back, disabled: !!operation });
+    menu.push({ label: '返回之前页面', run: back, disabled: navLocked });
     if (section !== null && settingsReady) {
-      menu.push({ label: '设置首页', run: () => setSection(null), disabled: !!operation, separatorBefore: true });
+      menu.push({ label: '设置首页', run: () => setSection(null), disabled: navLocked, separatorBefore: true });
     }
     let firstSection = section === null;
     for (const name of availableSections) {
       if (name !== section && settingsReady) {
-        menu.push({ label: name, run: () => setSection(name), disabled: !!operation, separatorBefore: firstSection });
+        menu.push({ label: name, run: () => setSection(name), disabled: navLocked, separatorBefore: firstSection });
         firstSection = false;
       }
     }
@@ -507,7 +508,7 @@ function App() {
             className={isSettingsItem ? 'settings-trigger' : undefined}
             aria-label={title}
             aria-current={(isSettingsItem ? inSettings : !inSettings && page === key) ? 'page' : undefined}
-            disabled={!!operation || (isSettingsItem && savingLayout)}
+            disabled={navLocked || (isSettingsItem && savingLayout)}
             onClick={() => (isSettingsItem ? openSettings() : navigate(key))}
           >
             <Icon name={key} />
@@ -530,19 +531,19 @@ function App() {
       <div className={isAndroid ? 'android-shell' : `desktop-shell${collapsed ? ' sidebar-collapsed' : ''}`}>
         {isAndroid ? (
           <nav className="app-nav" aria-label="主导航">
-            <button type="button" disabled={!!operation} aria-current={!inSettings && shelf ? 'page' : undefined} onClick={() => navigate(category)}>
+            <button type="button" disabled={navLocked} aria-current={!inSettings && shelf ? 'page' : undefined} onClick={() => navigate(category)}>
               <Icon name="book" />
               收藏
             </button>
-            <button type="button" disabled={!!operation} aria-current={!inSettings && page === 'search' ? 'page' : undefined} onClick={() => navigate('search')}>
+            <button type="button" disabled={navLocked} aria-current={!inSettings && page === 'search' ? 'page' : undefined} onClick={() => navigate('search')}>
               <Icon name="search" />
               搜索
             </button>
-            <button type="button" disabled={!!operation} aria-current={!inSettings && page === 'statistics' ? 'page' : undefined} onClick={() => navigate('statistics')}>
+            <button type="button" disabled={navLocked} aria-current={!inSettings && page === 'statistics' ? 'page' : undefined} onClick={() => navigate('statistics')}>
               <Icon name="statistics" />
               个人统计
             </button>
-            <button type="button" ref={settingsTrigger} aria-current={inSettings ? 'page' : undefined} disabled={savingLayout || !!operation} onClick={() => openSettings()}>
+            <button type="button" ref={settingsTrigger} aria-current={inSettings ? 'page' : undefined} disabled={savingLayout || navLocked} onClick={() => openSettings()}>
               <Icon name="settings" />
               设置
             </button>
@@ -567,7 +568,7 @@ function App() {
                           type="button"
                           ref={updateTrigger}
                           className="update-trigger"
-                          disabled={!!operation}
+                          disabled={navLocked}
                           aria-label={updateTitle}
                           aria-haspopup="dialog"
                           onClick={() => setShowUpdate(true)}
@@ -594,7 +595,7 @@ function App() {
                         <button
                           type="button"
                           className="sync-trigger"
-                          disabled={!!operation}
+                          disabled={navLocked}
                           aria-label={`云同步设置：${phases[phase]}`}
                           onClick={() => openSettings('云同步设置')}
                         >
@@ -872,7 +873,7 @@ function App() {
           )}
         </main>
 
-        {showUpdate && updateTitle && !overlay && !operation && (
+        {showUpdate && updateTitle && !overlay && !navLocked && (
           <Dialog
             fallbackFocus={updateTrigger}
             title={update.state.status === 'downloaded' ? '安装包已下载完成，是否立即安装？' : updateTitle}

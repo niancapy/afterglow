@@ -20,11 +20,12 @@
   background: var(--surface-grouped);
 }
 
-/* 无边框标题栏：左段与全高侧栏对齐融为一体，右段为窗口拖拽区与 Windows 三键 */
+/* 无边框自绘标题栏：左段与全高侧栏无缝贯通，右段融入工作区纸面/分组底板，独立圆角窗口三键 */
 .title-bar {
   grid-column: 1 / -1;
   display: flex;
   align-items: stretch;
+  min-width: 0;
   height: var(--titlebar-h);
   user-select: none;
   position: relative;
@@ -38,7 +39,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.25rem;
-  padding-inline: 0.625rem 0.375rem;
+  padding-inline: 0.625rem 0.5rem;
   background: var(--surface-sidebar);
   border-right: 1px solid var(--separator);
   transition: width var(--dur-normal) var(--ease-standard), padding var(--dur-normal) var(--ease-standard);
@@ -56,6 +57,7 @@
   color: var(--accent-primary);
   white-space: nowrap;
   overflow: hidden;
+  transition: opacity var(--dur-normal) var(--ease-standard), filter var(--dur-normal) var(--ease-standard);
 }
 
 .brand::before {
@@ -69,13 +71,17 @@
 
 .title-sidebar-head .sidebar-toggle {
   flex: none;
-  width: 2rem;
-  height: 2rem;
+  width: 1.75rem;
+  height: 1.75rem;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), transform var(--dur-press) var(--ease-out);
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-normal) var(--ease-standard),
+    transform var(--dur-press) var(--ease-out);
 }
 
 .title-sidebar-head .sidebar-toggle:hover {
@@ -85,28 +91,37 @@
 
 .title-sidebar-head .sidebar-toggle:active {
   background: var(--fill-active);
-  transform: scale(0.96);
+  transform: scale(0.94);
 }
 
 .title-drag {
   flex: 1;
-  min-width: 1rem;
+  min-width: 0.75rem;
   background: var(--surface-canvas);
 }
 
 .window-controls {
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 0.25rem;
   flex: none;
+  padding-inline: 0.25rem 0.5rem;
   background: var(--surface-canvas);
 }
 
 .window-controls button {
-  width: 2.625rem;
+  flex: none;
+  width: 1.875rem;
+  height: 1.75rem;
   display: grid;
   place-items: center;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-normal) var(--ease-standard),
+    transform var(--dur-press) var(--ease-out);
 }
 
 .window-controls button:hover {
@@ -116,21 +131,40 @@
 
 .window-controls button:active {
   background: var(--fill-active);
+  transform: scale(0.94);
 }
 
 .window-controls .window-close:hover {
-  background: var(--window-close-hover);
-  color: #ffffff;
+  background: var(--window-close-hover-bg);
+  color: var(--window-close-hover-fg);
 }
 
 .window-controls .window-close:active {
-  background: var(--window-close-hover);
-  filter: brightness(0.92);
-  color: #ffffff;
+  background: var(--window-close-active-bg);
+  color: var(--window-close-hover-fg);
+  transform: scale(0.94);
+}
+
+/* 窗口失焦态：自然降饱和降噪，悬停控件时立即恢复清晰 */
+.title-bar[data-focused='false'] .brand {
+  opacity: 0.56;
+  filter: saturate(0.75);
+}
+
+.title-bar[data-focused='false'] .sidebar-toggle,
+.title-bar[data-focused='false'] .window-controls button {
+  opacity: 0.56;
+}
+
+.title-bar[data-focused='false'] .sidebar-toggle:hover,
+.title-bar[data-focused='false'] .sidebar-toggle:focus-visible,
+.title-bar[data-focused='false'] .window-controls button:hover,
+.title-bar[data-focused='false'] .window-controls button:focus-visible {
+  opacity: 1;
 }
 
 .title-bar button:focus-visible {
-  outline-offset: -3px;
+  outline-offset: -2px;
 }
 
 /* 全高 Apple Source List 侧栏 */

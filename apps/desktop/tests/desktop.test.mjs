@@ -898,7 +898,7 @@ async function openReadySync(page) {
   await settingsRow(page,'云同步设置').click();
 }
 
-test('云同步运行时 Escape 保留同步页面', async () => {
+test('云同步运行时 Escape、返回键、主侧栏与右键菜单均锁定离页', async () => {
   const page = await browser.newPage();
   try {
     await openReadySync(page);
@@ -906,8 +906,32 @@ test('云同步运行时 Escape 保留同步页面', async () => {
     await page.getByRole('button',{name:'立即同步'}).click();
     await page.getByRole('button',{name:'同步中…'}).waitFor();
     await page.keyboard.press('Escape');
+    assert.ok(await page.getByRole('button',{name:'返回设置',exact:true}).isDisabled());
+    assert.ok(await page.getByRole('button',{name:'书籍',exact:true}).isDisabled());
+    assert.ok(await page.getByRole('button',{name:'设置',exact:true}).isDisabled());
+    await page.locator('.settings-workspace').click({button:'right'});
+    await page.getByRole('menu').waitFor();
+    assert.equal(await page.getByRole('menuitem',{name:'返回之前页面'}).getAttribute('aria-disabled'),'true');
+    assert.equal(await page.getByRole('menuitem',{name:'设置首页'}).getAttribute('aria-disabled'),'true');
+    await page.keyboard.press('Escape');
+    await page.getByRole('heading',{name:'云同步设置'}).waitFor();
     await page.evaluate(() => window.failCommand('同步中断'));
     await page.getByRole('button',{name:'重试同步'}).waitFor();
+    assert.ok(!(await page.getByRole('button',{name:'返回设置',exact:true}).isDisabled()));
+    assert.ok(!(await page.getByRole('button',{name:'书籍',exact:true}).isDisabled()));
+  } finally {await page.close();}
+});
+
+test('网络与代理及导入导出页准确说明代理作用范围', async () => {
+  const page = await browser.newPage();
+  try {
+    await openPreferences(page);
+    await page.getByRole('button',{name:'设置',exact:true}).click();
+    await settingsRow(page,'网络与代理').click();
+    await page.getByText(/仅作用于 Bangumi.*Windows 检查更新默认沿用系统代理.*Android 检查更新与豆瓣、微信读书同步均为直连/).waitFor();
+    await page.getByRole('button',{name:'返回设置',exact:true}).click();
+    await settingsRow(page,'导入导出').click();
+    await page.getByText(/仅作用于 Bangumi.*豆瓣、微信读书同步与 Android 检查更新均为直连.*Windows 检查更新默认沿用系统代理/).waitFor();
   } finally {await page.close();}
 });
 
@@ -1459,27 +1483,129 @@ test('全部与已读展示同一条逐刷时间轴，点击旧月份打开当�
   } finally {await page.close();}
 });
 
-test('侧栏折叠后悬停半秒提示全名，标题栏控制当前窗口', async () => {
+test('侧栏折叠后悬停半秒提示全名，自绘标题栏控制窗口、同步失焦态与窄窗零重叠', async () => {
   const page = await browser.newPage({viewport:{width:720,height:480}});
   try {
     await page.addInitScript(() => {
       window.isTauri = true;
       window.actions = [];
       let maximized = false;
-      window.__TAURI_INTERNALS__ = {metadata:{currentWindow:{label:'main'}}, invoke: async command => {
-        if (command === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai'};
-        if (command === 'list_library') return {rows:[],issues:[]};
-        if (command === 'plugin:window|is_maximized') return maximized;
-        if (command === 'check_app_update') return {status:'up-to-date',currentVersion:'0.4.1'};
-        if (command === 'get_sync_settings') return {enabled:false,target:null,hasSecret:false,encrypted:false};
-        if (command === 'get_sync_status') return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
-        window.actions.push(command);
-        if (command === 'plugin:window|toggle_maximize') { maximized = !maximized; window.dispatchEvent(new Event('resize')); }
-      }};
+      const callbacks = new Map();
+      const listeners = new Map();
+      let callbackId = 0;
+      window.emitTauriEvent = (event, payload) => {
+        for (const id of listeners.get(event) ?? []) callbacks.get(id)?.({event, id, payload});
+      };
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+        unregisterListener: (event, id) => {
+          callbacks.delete(id);
+          listeners.get(event)?.delete(id);
+        },
+      };
+      window.__TAURI_INTERNALS__ = {
+        metadata:{currentWindow:{label:'main'}},
+        transformCallback(callback) {
+          callbacks.set(++callbackId, callback);
+          return callbackId;
+        },
+        invoke: async (command, args) => {
+          if (command === 'read_settings') return {layout:'grid5',timeZone:'Asia/Shanghai'};
+          if (command === 'list_library') return {rows:[],issues:[]};
+          if (command === 'list_sources') return [];
+          if (command === 'plugin:window|is_maximized') return maximized;
+          if (command === 'plugin:event|listen') {
+            if (!listeners.has(args.event)) listeners.set(args.event, new Set());
+            listeners.get(args.event).add(args.handler);
+            return args.handler;
+          }
+          if (command === 'plugin:event|unlisten') return;
+          if (command === 'check_app_update') return {status:'up-to-date',currentVersion:'0.4.1'};
+          if (command === 'get_sync_settings') return {enabled:false,target:null,hasSecret:false,encrypted:false};
+          if (command === 'get_sync_status') return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
+          window.actions.push(command);
+          if (command === 'plugin:window|toggle_maximize') {
+            maximized = !maximized;
+            window.emitTauriEvent('tauri://resize', {width:maximized ? 1440 : 720, height:maximized ? 900 : 480});
+          }
+        },
+      };
     });
     await page.goto(origin);
-    assert.ok(await page.locator('.title-sidebar-head .brand').evaluate(el => el.scrollWidth <= el.clientWidth),
-      '720px 窄窗展开侧栏时应显示完整字标');
+    const checkTitleBarGeometry = async (label, expectBrandVisible) => {
+      const metrics = await page.evaluate(expectBrand => {
+        const header = document.querySelector('.title-bar');
+        const head = document.querySelector('.title-sidebar-head');
+        const brand = document.querySelector('.title-sidebar-head .brand');
+        const toggle = document.querySelector('.title-sidebar-head .sidebar-toggle');
+        const drag = document.querySelector('.title-drag');
+        const controls = document.querySelector('.window-controls');
+        const buttons = [...document.querySelectorAll('.window-controls button')];
+        const headerRect = header.getBoundingClientRect();
+        const rects = [toggle, ...buttons].map(el => el.getBoundingClientRect());
+        const overlaps = rects.some((a, i) => rects.slice(i + 1).some(b =>
+          a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+        ));
+        const withinHeader = rects.every(r =>
+          r.left >= headerRect.left - 0.5 && r.right <= headerRect.right + 0.5 &&
+          r.top >= headerRect.top - 0.5 && r.bottom <= headerRect.bottom + 0.5
+        );
+        const buttonStyles = buttons.map(btn => {
+          const s = getComputedStyle(btn);
+          return {radius:parseFloat(s.borderRadius), height:btn.getBoundingClientRect().height};
+        });
+        const dragSafe = head.hasAttribute('data-tauri-drag-region') &&
+          brand.hasAttribute('data-tauri-drag-region') &&
+          drag.hasAttribute('data-tauri-drag-region') &&
+          !toggle.hasAttribute('data-tauri-drag-region') &&
+          !controls.hasAttribute('data-tauri-drag-region') &&
+          buttons.every(btn => !btn.hasAttribute('data-tauri-drag-region'));
+        return {
+          brandFits: !expectBrand || (brand.scrollWidth <= brand.clientWidth && brand.getBoundingClientRect().right <= toggle.getBoundingClientRect().left + 0.5),
+          overlaps,
+          withinHeader,
+          dragSafe,
+          overflowX: header.scrollWidth > header.clientWidth,
+          roundedControls: buttonStyles.every(s => s.radius >= 6 && s.height < headerRect.height - 4),
+          dragWidth: drag.getBoundingClientRect().width,
+        };
+      }, expectBrandVisible);
+      assert.ok(metrics.brandFits, `${label} 品牌字标不应截断或与折叠键重叠`);
+      assert.ok(!metrics.overlaps, `${label} 折叠键与窗口三键不应重叠`);
+      assert.ok(metrics.withinHeader, `${label} 标题栏控件应全部落在标题栏边界内`);
+      assert.ok(metrics.dragSafe, `${label} data-tauri-drag-region 边界应与按钮严格隔离`);
+      assert.ok(!metrics.overflowX, `${label} 标题栏不应横向溢出`);
+      assert.ok(metrics.roundedControls, `${label} 窗口三键应为独立圆角轻按钮`);
+      assert.ok(metrics.dragWidth >= 12, `${label} 应保留可用空白拖拽区`);
+    };
+
+    await checkTitleBarGeometry('720x480 展开态', true);
+
+    // 核对书架（Canvas）与设置（Grouped）下标题栏右段背景无缝衔接
+    const shelfBg = await page.evaluate(() => ({
+      drag: getComputedStyle(document.querySelector('.title-drag')).backgroundColor,
+      controls: getComputedStyle(document.querySelector('.window-controls')).backgroundColor,
+      workspace: getComputedStyle(document.querySelector('.workspace')).backgroundColor,
+    }));
+    assert.equal(shelfBg.drag, shelfBg.workspace);
+    assert.equal(shelfBg.controls, shelfBg.workspace);
+    await page.getByRole('button',{name:'设置',exact:true}).click();
+    const settingsBg = await page.evaluate(() => ({
+      drag: getComputedStyle(document.querySelector('.title-drag')).backgroundColor,
+      controls: getComputedStyle(document.querySelector('.window-controls')).backgroundColor,
+      workspace: getComputedStyle(document.querySelector('.settings-workspace')).backgroundColor,
+    }));
+    assert.equal(settingsBg.drag, settingsBg.workspace);
+    assert.equal(settingsBg.controls, settingsBg.workspace);
+    await page.getByRole('button',{name:'返回之前页面',exact:true}).click();
+
+    // 验证窗口失焦降噪态（blur / focus 与 Tauri onFocusChanged 均生效）
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    assert.equal(await page.locator('.title-bar').getAttribute('data-focused'),'false');
+    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.title-bar .brand')).opacity) < 0.7);
+    await page.evaluate(() => window.emitTauriEvent('tauri://focus', null));
+    assert.equal(await page.locator('.title-bar').getAttribute('data-focused'),'true');
+    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.title-bar .brand')).opacity) > 0.95);
+
     await page.getByRole('button',{name:'折叠侧边栏'}).click();
     const statistics = page.getByRole('button',{name:'个人统计'});
     assert.equal(await statistics.innerText(),'');
@@ -1494,6 +1620,12 @@ test('侧栏折叠后悬停半秒提示全名，标题栏控制当前窗口', as
     assert.equal(await statistics.innerText(),'个人统计');
     for (const name of ['最小化','最大化','恢复','关闭窗口']) await page.getByRole('button',{name,exact:true}).click();
     assert.deepEqual(await page.evaluate(() => window.actions),['plugin:window|minimize','plugin:window|toggle_maximize','plugin:window|toggle_maximize','plugin:window|close']);
+
+    // 400x650 窄窗下（折叠态与展开态）均保证零挤压零重叠零溢出
+    await page.setViewportSize({width:400,height:650});
+    await checkTitleBarGeometry('400x650 展开态', true);
+    await page.getByRole('button',{name:'折叠侧边栏'}).click();
+    await checkTitleBarGeometry('400x650 折叠态', false);
   } finally { await page.close(); }
 });
 

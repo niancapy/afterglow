@@ -419,4 +419,10 @@ html[data-platform='android'] [data-slot='page-header-title'] {
   .android-shell .collection-nav button[aria-current='page']::after {
     background: Highlight;
   }
+
+  .window-controls .window-close:hover,
+  .window-controls .window-close:active {
+    background: Highlight;
+    color: HighlightText;
+  }
 }
