@@ -21,7 +21,7 @@ function editActions(field: HTMLInputElement | HTMLTextAreaElement): MenuAction[
     if (!document.execCommand(command, false, text)) window.alert('编辑失败，请使用键盘快捷键。');
   }
   if (field.type !== 'password') {
-    const empty = selectionStart === selectionEnd;
+    const empty = selectionStart !== null ? selectionStart === selectionEnd : !window.getSelection()?.toString();
     actions.push(
       { label: '剪切', disabled: field.readOnly || empty, run: () => edit('cut') },
       { label: '复制', disabled: empty, run: () => edit('copy') },

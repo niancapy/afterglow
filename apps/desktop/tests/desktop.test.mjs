@@ -1611,6 +1611,18 @@ for (const [width, scale] of [[1180, 1], [400, 2]]) {
       const port = page.getByLabel('端口');
       await ip.fill('localhost');
       await port.fill('7890');
+      assert.equal(await port.getAttribute('type'),'number');
+      const menu = page.getByRole('menu',{name:'快捷操作'});
+      for (const [key,disabled] of [['End',true],['Control+a',false]]) {
+        await port.press(key);
+        await port.press('Shift+F10');
+        await menu.waitFor();
+        for (const name of ['剪切','复制']) {
+          assert.equal(await menu.getByRole('menuitem',{name,exact:true}).isDisabled(),disabled,`端口输入框 ${key} 后的${name}禁用状态`);
+        }
+        await page.keyboard.press('Escape');
+        await menu.waitFor({state:'hidden'});
+      }
       await apply.click();
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.prefs).proxy),{mode:'direct'});
       await ip.fill('127.0.0.1');

@@ -199,9 +199,15 @@
   padding: 0.125rem 0.5625rem;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--accent-ember) 12%, transparent);
-  color: var(--accent-ember);
+  color: color-mix(in srgb, var(--accent-ember) 84%, var(--text-primary));
   font-weight: var(--weight-semibold);
   font-size: var(--text-footnote);
+}
+
+@media (prefers-color-scheme: dark) {
+  .entry-state-badge {
+    color: var(--accent-ember);
+  }
 }
 
 .entry-progress-card {

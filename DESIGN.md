@@ -18,7 +18,7 @@ Afterglow 采用「温润纸书与落日余韵 × Apple HIG 精密材质与秩�
 | `--surface-sidebar` / `--surface-translucent` | `#F4F1EA` / `rgba(244,241,234,0.86)` | `#1D1B18` / `rgba(29,27,24,0.88)` | 仅用于桌面全高侧栏、吸顶栏与 Android 底部 Tab Bar（叠 `--material-blur`） |
 | `--fill-subtle / --fill-hover / --fill-active` | `rgba(30,42,58, 0.04 / 0.07 / 0.11)` | `rgba(242,238,230, 0.06 / 0.10 / 0.15)` | 交互控件底槽、悬停与按压反馈 |
 | `--separator` / `--separator-strong` | `rgba(30,42,58, 0.09 / 0.16)` | `rgba(242,238,230, 0.10 / 0.20)` | Apple 发丝分割线与强描边 |
-| `--text-primary / --text-secondary / --text-tertiary` | `#1E2A3A` / `#566170` / `#68717E` | `#F2EEE6` / `#B0A99F` / `#958F86` | 主正文、版本/元信息、辅助说明与占位符 |
+| `--text-primary / --text-secondary / --text-tertiary` | `#1E2A3A` / `#566170` / `#606976` | `#F2EEE6` / `#B0A99F` / `#958F86` | 主正文、版本/元信息、辅助说明与占位符 |
 | `--accent-primary` | `#1F334B`（墨蓝） | `#8EB4DC`（暗底墨青） | 主操作按钮、关键数值、聚焦主体 |
 | `--accent-ember` / `--accent-sunset` | `#BE4F28` / `#E58A53` | `#E88255` / `#EBA06D` | 当前导航图标、筛选下划线、进度填充与时间轴节点 |
 | `--semantic-destructive` | `#C5302B` | `#F0645D` | 删除确认、错误与凭据警示 |

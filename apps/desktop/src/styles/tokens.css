@@ -27,7 +27,7 @@
   /* --- Text / 文字层级（正文与占位符对比度 ≥ 4.5:1） --- */
   --text-primary: #1e2a3a;
   --text-secondary: #566170;
-  --text-tertiary: #68717e;
+  --text-tertiary: #606976;
 
   /* --- Accent & Semantic / 品牌强调与语义状态 --- */
   --accent-primary: #1f334b;

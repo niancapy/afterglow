@@ -287,7 +287,7 @@
   width: 1.25rem;
   height: 1.25rem;
   border-radius: var(--radius-pill);
-  color: #ffffff;
+  color: var(--accent-primary-foreground);
   background: var(--accent-ember);
 }
 

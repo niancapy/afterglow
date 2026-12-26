@@ -7,7 +7,7 @@
   --heat-0: var(--fill-subtle);
   --heat-1: color-mix(in srgb, var(--surface-elevated) 72%, var(--accent-sunset) 28%);
   --heat-2: color-mix(in srgb, var(--surface-elevated) 46%, var(--accent-sunset) 54%);
-  --heat-3: color-mix(in srgb, var(--accent-ember) 84%, var(--accent-sunset) 16%);
+  --heat-3: var(--accent-ember);
   --heat-4: color-mix(in srgb, var(--accent-ember) 82%, var(--text-primary) 18%);
   display: grid;
   gap: 1.5rem;
@@ -24,7 +24,6 @@
     --heat-0: var(--fill-subtle);
     --heat-1: color-mix(in srgb, var(--surface-elevated) 74%, var(--accent-ember) 26%);
     --heat-2: color-mix(in srgb, var(--surface-elevated) 50%, var(--accent-ember) 50%);
-    --heat-3: var(--accent-ember);
     --heat-4: var(--accent-sunset);
   }
 }
