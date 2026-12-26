@@ -57,17 +57,22 @@ export function RoundHistory({workId, roundId, unit, timeZone, category, latest}
   return <section className="entry-history">
     <h3>本轮记录</h3>
     {page.events.length > 0 && <ol aria-label="本轮记录">{page.events.map(event => <li key={event.event_id} className="entry-history-row"
-      data-kind={event.kind} aria-details={event === shownAbove ? 'entry-latest-note' : undefined}>
+      data-kind={event.kind} data-completed={event.completion_kind || event.kind === 'finish' ? 'true' : undefined}
+      aria-details={event === shownAbove ? 'entry-latest-note' : undefined}>
       <div className="entry-history-meta">
-        <span>{describe(event, category, unit)}</span>
-        <span className="entry-history-date">{event.occurred_at_ms !== null ? clock.format(event.occurred_at_ms) : event.occurred_on ?? '日期未知'}</span>
+        <span className="entry-history-action">{describe(event, category, unit)}</span>
+        {event.occurred_at_ms !== null
+          ? <time className="entry-history-date tnum" dateTime={new Date(event.occurred_at_ms).toISOString()}>{clock.format(event.occurred_at_ms)}</time>
+          : event.occurred_on !== null
+            ? <time className="entry-history-date tnum" dateTime={event.occurred_on}>{event.occurred_on}</time>
+            : <span className="entry-history-date tnum">日期未知</span>}
       </div>
       {event !== shownAbove && event.note_text !== null && <p className="entry-history-note">{event.note_text}</p>}
     </li>)}</ol>}
-    {loading ? <p role="status" className="text-muted-foreground">正在读取本轮记录…</p>
+    {loading ? <p role="status" className="entry-muted">正在读取本轮记录…</p>
       : error !== null ? <div className="flex flex-wrap items-center gap-2"><p role="alert">读取本轮记录失败：{error}</p>
         <Button type="button" variant="outline" size="sm" onClick={() => load(request.before)}>重试</Button></div>
       : page.next_before !== null ? <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => load(page.next_before)}>加载更多</Button>
-      : !page.events.length && <p className="text-muted-foreground">本轮还没有记录。</p>}
+      : !page.events.length && <p className="entry-muted">本轮还没有记录。</p>}
   </section>;
 }

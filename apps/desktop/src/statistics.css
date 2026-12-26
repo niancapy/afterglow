@@ -1,191 +1,648 @@
+/* ==========================================================================
+   Afterglow Personal Statistics — Apple Health / Fitness Inspired Calendar
+   严格消费 tokens.css 语义令牌，四阶落日余韵热力色阶适配 Light / Dark 双外观
+   ========================================================================== */
+
 .statistics {
+  --heat-0: var(--fill-subtle);
+  --heat-1: color-mix(in srgb, var(--surface-elevated) 72%, var(--accent-sunset) 28%);
+  --heat-2: color-mix(in srgb, var(--surface-elevated) 46%, var(--accent-sunset) 54%);
+  --heat-3: color-mix(in srgb, var(--accent-ember) 84%, var(--accent-sunset) 16%);
+  --heat-4: color-mix(in srgb, var(--accent-ember) 82%, var(--text-primary) 18%);
   display: grid;
+  gap: 1.5rem;
   min-width: 0;
   max-width: 70rem;
   container-type: inline-size;
-  color: var(--color-foreground);
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
+@media (prefers-color-scheme: dark) {
+  .statistics {
+    --heat-0: var(--fill-subtle);
+    --heat-1: color-mix(in srgb, var(--surface-elevated) 74%, var(--accent-ember) 26%);
+    --heat-2: color-mix(in srgb, var(--surface-elevated) 50%, var(--accent-ember) 50%);
+    --heat-3: var(--accent-ember);
+    --heat-4: var(--accent-sunset);
+  }
+}
+
+/* 收藏概览（克制 GroupedCard 三栏汇总，拒绝 hero-metric 浮夸装饰） */
 .stats-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding-block: .25rem 1.75rem;
-}
-.stats-summary section { padding-inline: 2cqi; }
-.stats-summary section:first-child { padding-left: 0; }
-.stats-summary section:last-child { padding-right: 0; }
-.stats-summary section + section { border-left: 1px solid var(--color-border); }
-.stats-summary h2,.stats-details h3 { font-size: 1rem; font-weight: 600; }
-.stats-summary dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-block: .75rem; }
-.stats-summary dl div { display: flex; flex-direction: column-reverse; align-items: flex-start; }
-.stats-summary dd { color: var(--color-primary); font-size: 1.625rem; font-weight: 600; line-height: 1.35; }
-.stats-summary dt,.stats-summary p,.stats-activity header p,.stats-details > p,.stats-details h3 span,.stats-details li > span {
-  color: var(--color-muted-foreground);
-  font-size: .8125rem;
-  font-weight: 400;
 }
 
-.stats-activity { min-width: 0; border-top: 1px solid var(--color-border); padding-top: 1.5rem; }
-.stats-activity header,.stats-heading,.stats-filters,.stats-activity footer,.stats-year,.stats-legend,.stats-details h3 {
+.stats-summary section {
+  padding: 1.125rem clamp(1rem, 2.2cqi, 1.5rem);
+  min-width: 0;
+}
+
+.stats-summary section + section {
+  border-left: 1px solid var(--separator);
+}
+
+.stats-summary h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  font-size: var(--text-title-3);
+  line-height: var(--leading-title-3);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.stats-category-icon {
+  color: var(--accent-ember);
+}
+
+.stats-summary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-block: 0.75rem 0.625rem;
+}
+
+.stats-summary dl div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.stats-summary dd {
+  color: var(--accent-primary);
+  font-size: var(--text-large-title);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-large-title);
+  letter-spacing: -0.02em;
+}
+
+.stats-summary dt,
+.stats-summary p,
+.stats-activity header p,
+.stats-details > p,
+.stats-details h3 span,
+.stats-details li > span {
+  color: var(--text-secondary);
+  font-size: var(--text-footnote);
+  line-height: var(--leading-footnote);
+  font-weight: var(--weight-regular);
+}
+
+/* 活动日历头部与筛选控件 */
+.stats-activity {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.stats-activity header,
+.stats-heading,
+.stats-filters,
+.stats-activity footer,
+.stats-year,
+.stats-legend,
+.stats-details h3 {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: .5rem 1rem;
+  gap: 0.5rem 0.875rem;
 }
-.stats-activity header,.stats-activity footer,.stats-details h3 { justify-content: space-between; }
-.stats-heading { align-items: baseline; }
-.stats-activity header h2 { font-size: 1.125rem; font-weight: 600; }
-.stats-year,.stats-filters select { color: var(--color-primary); font-size: .875rem; }
-.stats-year { flex-wrap: nowrap; gap: .375rem; white-space: nowrap; font-weight: 600; }
-.stats-year button { width: 2.25rem; padding: 0; font-size: 1.375rem; font-weight: 400; }
-.stats-filters select { background: var(--canvas); border-radius: .5rem; min-height: 2.25rem; padding-inline: .75rem; }
-.stats-activity > p { margin-top: 1rem; font-size: .875rem; }
-.stats-activity > [role=status] { color: var(--color-muted-foreground); }
-.stats-activity > [role=alert] button { color: var(--color-primary); }
 
-.stats-months { min-width: 0; margin-top: 1.25rem; }
-.desktop-shell .stats-scroll { overflow: auto; padding: .25rem; scroll-padding-inline: 2.5rem .25rem; scrollbar-width: thin; }
-.desktop-shell .stats-calendar { min-width: min-content; }
+.stats-activity header,
+.stats-activity footer,
+.stats-details h3 {
+  justify-content: space-between;
+}
+
+.stats-heading {
+  align-items: baseline;
+}
+
+.stats-activity header h2 {
+  font-size: var(--text-title-2);
+  line-height: var(--leading-title-2);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.stats-year {
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  white-space: nowrap;
+  font-size: var(--text-callout);
+  font-weight: var(--weight-semibold);
+  color: var(--accent-primary);
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--separator);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-control);
+}
+
+.stats-year span {
+  min-width: 4rem;
+  text-align: center;
+}
+
+.stats-select-wrap {
+  width: auto;
+  min-width: 6.25rem;
+}
+
+.stats-activity > p {
+  font-size: var(--text-callout);
+}
+
+.stats-activity > [role='status'] {
+  color: var(--text-secondary);
+}
+
+.stats-activity > [role='alert'] button {
+  margin-left: 0.5rem;
+}
+
+/* 年度热力图卡片 */
+.stats-months {
+  min-width: 0;
+  padding: 1rem clamp(0.875rem, 2cqi, 1.25rem) 0.875rem;
+}
+
+.desktop-shell .stats-scroll {
+  overflow: auto;
+  padding: 0.25rem;
+  scroll-padding-inline: 2.5rem 0.25rem;
+  scrollbar-width: thin;
+}
+
+.desktop-shell .stats-calendar {
+  min-width: min-content;
+}
+
 .stats-calendar {
   display: grid;
   grid-auto-flow: column;
   align-items: center;
   gap: clamp(2px, 1cqi - 5px, 4px);
-  font-size: .75rem;
-  color: var(--color-muted-foreground);
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
 }
-.stats-cells { display: contents; }
-.month-label,.weekday-label { white-space: nowrap; }
-.month-label { padding-bottom: .375rem; }
-.desktop-shell .stats-calendar::before { content: ""; grid-area: 1 / 1; }
-.desktop-shell .stats-calendar::before,.weekday-label {
+
+.stats-cells {
+  display: contents;
+}
+
+.month-label,
+.weekday-label {
+  white-space: nowrap;
+}
+
+.month-label {
+  padding-bottom: 0.375rem;
+  color: var(--text-tertiary);
+  font-weight: var(--weight-medium);
+}
+
+.desktop-shell .stats-calendar::before {
+  content: '';
+  grid-area: 1 / 1;
+}
+
+.desktop-shell .stats-calendar::before,
+.weekday-label {
   position: sticky;
-  left: -.25rem;
+  left: -0.25rem;
   z-index: 1;
   align-self: stretch;
-  background: var(--color-background);
+  background: var(--surface-elevated);
 }
+
 .weekday-label {
   display: flex;
   align-items: center;
-  font-size: .6875rem;
+  font-size: var(--text-caption);
   line-height: 1;
+  color: var(--text-tertiary);
 }
-.stats-cell { display: grid; place-items: center; width: 100%; }
-.stats-cell span,.stats-legend i { display: block; border-radius: 3px; background: var(--heat, var(--color-secondary)); }
-.stats-cell span { position: relative; width: 100%; aspect-ratio: 1; }
-.statistics [data-level="1"] { --heat: color-mix(in srgb, var(--color-secondary), var(--color-ring) 28%); }
-.statistics [data-level="2"] { --heat: color-mix(in srgb, var(--color-secondary), var(--color-ring) 58%); }
-.statistics [data-level="3"] { --heat: var(--color-ring); }
-.statistics [data-level="4"] { --heat: var(--color-primary); }
-.stats-cell[aria-current=date] span::after {
-  content: "";
+
+.stats-cell {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.stats-cell span,
+.stats-legend i {
+  display: block;
+  border-radius: 3px;
+  background: var(--heat, var(--heat-0));
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    outline-color var(--dur-fast) var(--ease-standard);
+}
+
+.stats-cell span {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.statistics [data-level='0'] {
+  --heat: var(--heat-0);
+}
+
+.desktop-shell .stats-cell[data-level='0'] span,
+.stats-legend i[data-level='0'] {
+  box-shadow: inset 0 0 0 1px var(--separator);
+}
+
+.statistics [data-level='1'] {
+  --heat: var(--heat-1);
+}
+
+.statistics [data-level='2'] {
+  --heat: var(--heat-2);
+}
+
+.statistics [data-level='3'] {
+  --heat: var(--heat-3);
+}
+
+.statistics [data-level='4'] {
+  --heat: var(--heat-4);
+}
+
+/* 今天：柔和落日微描边 + 居中标点，与选中态清晰区隔 */
+.stats-cell[aria-current='date'] span {
+  box-shadow: inset 0 0 0 1px var(--accent-ember);
+}
+
+.stats-cell[aria-current='date'] span::after {
+  content: '';
   position: absolute;
   inset: 50% auto auto 50%;
   transform: translate(-50%, -50%);
   width: 5px;
   height: 5px;
-  border-radius: 50%;
-  background: var(--ember);
-  outline: 1px solid var(--color-background);
+  border-radius: var(--radius-pill);
+  background: var(--accent-ember);
+  outline: 1.5px solid var(--surface-elevated);
 }
-@media (hover: hover) {
-  .stats-cell:hover span { outline: 1px solid var(--color-ring); outline-offset: 1px; }
-  .stats-filters select:hover { background: var(--color-accent); }
-}
-.stats-cell[aria-pressed=true] span { outline: 2px solid var(--ember); outline-offset: 1px; font-weight: 650; }
-.statistics .stats-cell:focus-visible { outline: 2px dashed var(--color-ring); outline-offset: 2px; }
-.stats-activity footer { margin-block: .875rem 1.5rem; font-size: .75rem; color: var(--color-muted-foreground); }
-.stats-legend { gap: 4px; }
-.stats-legend i { width: .6875rem; height: .6875rem; }
 
-.stats-details { min-width: 0; padding-top: 1.25rem; border-top: 1px solid var(--color-border); }
-.stats-details > p,.stats-details ul { margin-top: .75rem; }
+@media (hover: hover) {
+  .stats-cell:hover span {
+    outline: 1.5px solid var(--accent-ring);
+    outline-offset: 1px;
+  }
+}
+
+/* 当前选中日：墨蓝高对比轮廓 */
+.stats-cell[aria-pressed='true'] span {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+  font-weight: var(--weight-semibold);
+}
+
+.statistics .stats-cell:focus-visible {
+  outline: 2px dashed var(--accent-ring);
+  outline-offset: 2px;
+}
+
+.stats-activity footer {
+  margin-top: 0.75rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--separator);
+  font-size: var(--text-caption);
+  color: var(--text-tertiary);
+}
+
+.stats-legend {
+  gap: 4px;
+}
+
+.stats-legend i {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+/* 当日活动明细卡片 */
+.stats-details-card {
+  min-width: 0;
+  padding: 1rem clamp(1rem, 2.2cqi, 1.375rem);
+}
+
+.stats-details {
+  min-width: 0;
+}
+
+.stats-details h3 {
+  font-size: var(--text-title-3);
+  line-height: var(--leading-title-3);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.stats-details > p,
+.stats-details ul {
+  margin-top: 0.75rem;
+}
+
 .stats-details li {
   display: grid;
-  grid-template-columns: clamp(5rem, 14cqi, 10rem) minmax(0, 1fr);
+  grid-template-columns: clamp(6rem, 18cqi, 12.5rem) minmax(0, 1fr);
   align-items: start;
-  gap: .75rem;
-  padding-block: .875rem;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
 }
-.stats-details li + li { border-top: 1px solid var(--color-border); }
-.stats-details li > span { line-height: 1.5rem; }
+
+.stats-details li + li {
+  border-top: 1px solid var(--separator);
+}
+
+.stats-details li > span {
+  line-height: 1.5rem;
+}
+
 .stats-details button {
   max-width: 100%;
   text-align: left;
-  font-weight: 600;
-  color: var(--color-primary);
+  font-weight: var(--weight-semibold);
+  color: var(--accent-primary);
   text-decoration: underline;
-  text-underline-offset: .25em;
-  text-decoration-color: var(--color-border);
+  text-underline-offset: 0.25em;
+  text-decoration-color: var(--separator-strong);
   overflow-wrap: anywhere;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    text-decoration-color var(--dur-fast) var(--ease-standard);
 }
-.stats-details button:hover { text-decoration-color: currentColor; }
-.stats-details li p { margin-top: .375rem; white-space: pre-wrap; font-size: .9375rem; line-height: 1.75; }
 
+.stats-details button:hover {
+  color: var(--accent-ember);
+  text-decoration-color: currentColor;
+}
+
+.stats-details li p {
+  margin-top: 0.375rem;
+  white-space: pre-wrap;
+  font-size: var(--text-reading);
+  line-height: var(--leading-reading);
+  color: var(--text-primary);
+  max-width: 68ch;
+}
+
+/* 响应式容器收紧 */
 @container (max-width: 40rem) {
-  .stats-summary { padding-block: 0 1.25rem; }
-  .stats-summary h2 { font-size: .9375rem; }
-  .stats-summary dl { margin-block: .375rem; }
-  .stats-summary dd { font-size: 1.125rem; }
-  .stats-summary p { font-size: .75rem; }
-  .stats-activity { padding-top: 1rem; }
-  .stats-months { margin-top: .75rem; }
-}
-@container (max-width: 28rem) {
-  .stats-summary { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .stats-summary section { display: grid; grid-template-columns: 18% minmax(0, 1fr); align-items: baseline; padding: 0; }
-  .stats-summary section + section { border-left: 0; }
-  .stats-summary dl { margin: 0; }
-  .stats-summary dl div { flex-flow: row wrap; align-items: baseline; gap: 0 .375rem; }
-  .stats-summary p { grid-column: 2; margin-top: .125rem; }
-  .stats-filters { width: 100%; justify-content: space-between; column-gap: .25rem; }
-  .stats-details li { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .statistics {
+    gap: 1.125rem;
+  }
+
+  .stats-summary section {
+    padding: 0.875rem 0.875rem;
+  }
+
+  .stats-summary h2 {
+    font-size: var(--text-callout);
+  }
+
+  .stats-summary dl {
+    margin-block: 0.5rem 0.375rem;
+  }
+
+  .stats-summary dd {
+    font-size: var(--text-title-2);
+  }
+
+  .stats-summary p {
+    font-size: var(--text-caption);
+  }
 }
 
-.android-shell .stats-filters select,.android-shell .stats-year button,.android-shell .stats-details button { min-width: 48px; min-height: 48px; }
-.android-shell .stats-heading { flex: 1; gap: .125rem .75rem; }
-.android-shell .stats-year { gap: 0; }
+@container (max-width: 28rem) {
+  .stats-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stats-summary section {
+    display: grid;
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.125rem 0.625rem;
+    padding: 0.875rem 1rem;
+  }
+
+  .stats-summary section + section {
+    border-left: 0;
+    border-top: 1px solid var(--separator);
+  }
+
+  .stats-summary h2 {
+    gap: 0.3125rem;
+  }
+
+  .stats-summary dl {
+    margin: 0;
+  }
+
+  .stats-summary dl div {
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 0 0.3125rem;
+  }
+
+  .stats-summary p {
+    grid-column: 2;
+    margin-top: 0.125rem;
+  }
+
+  .stats-filters {
+    width: 100%;
+    justify-content: space-between;
+    column-gap: 0.375rem;
+  }
+
+  .stats-details li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+}
+
+/* Android 月历与触控适配 */
+.android-shell .stats-filters select,
+.android-shell .stats-year button,
+.android-shell .stats-details button {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.android-shell .stats-heading {
+  flex: 1;
+  gap: 0.125rem 0.75rem;
+}
+
+.android-shell .stats-year {
+  gap: 0;
+  padding: 0;
+}
+
+.android-shell .stats-year span {
+  min-width: 3.5rem;
+}
+
+.android-shell .stats-select-wrap {
+  min-width: 0;
+}
+
+.android-shell .stats-months {
+  padding-inline: 0.5rem;
+}
+
 .android-shell .stats-scroll {
-  margin-inline: clamp(calc(-1 * var(--gutter)), 50% - 168px, 0px);
   container-type: inline-size;
 }
-.android-shell .stats-calendar { grid-auto-flow: row; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; }
-.android-shell .weekday-label { position: static; justify-content: center; min-height: 2rem; font-size: .8125rem; }
-.android-shell .stats-cell:first-child { grid-column-start: var(--first-day); }
-.android-shell .stats-cell { min-height: 48px; color: var(--color-foreground); font-size: .9375rem; }
-.android-shell .stats-cell span { display: grid; place-items: center; width: 2rem; border-radius: 50%; }
-.android-shell .stats-cell[data-level="0"] span { background: transparent; }
-.android-shell .stats-cell:is([data-level="3"],[data-level="4"]) { color: var(--color-background); }
-.android-shell .stats-cell[aria-current=date] span::after { top: calc(100% + 5px); }
-.android-shell .stats-cell:focus-visible { outline-offset: -2px; }
-.android-shell .stats-legend i { border-radius: 50%; }
-.android-shell .stats-legend i:first-child { background: transparent; border: 1px solid var(--color-border); }
-.android-shell .stats-details button { padding-block: .5rem; }
-.android-shell .stats-details li p { margin-top: 0; }
+
+.android-shell .stats-calendar {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+}
+
+.android-shell .weekday-label {
+  position: static;
+  justify-content: center;
+  min-height: 2rem;
+  font-size: var(--text-footnote);
+  background: transparent;
+}
+
+.android-shell .stats-cell:first-child {
+  grid-column-start: var(--first-day);
+}
+
+.android-shell .stats-cell {
+  min-height: 48px;
+  color: var(--text-primary);
+  font-size: var(--text-body);
+}
+
+.android-shell .stats-cell span {
+  display: grid;
+  place-items: center;
+  width: 2.125rem;
+  border-radius: var(--radius-pill);
+}
+
+.android-shell .stats-cell[data-level='0'] span {
+  background: transparent;
+  box-shadow: none;
+}
+
+.android-shell .stats-cell:is([data-level='3'], [data-level='4']) {
+  color: var(--accent-primary-foreground);
+}
+
+.android-shell .stats-cell[aria-current='date'] span {
+  box-shadow: inset 0 0 0 1.5px var(--accent-ember);
+}
+
+.android-shell .stats-cell[aria-current='date'] span::after {
+  top: calc(100% + 5px);
+}
+
+.android-shell .stats-cell:focus-visible {
+  outline-offset: -2px;
+}
+
+.android-shell .stats-legend i {
+  border-radius: var(--radius-pill);
+}
+
+.android-shell .stats-legend i[data-level='0'] {
+  background: transparent;
+  border: 1px solid var(--separator-strong);
+  box-shadow: none;
+}
+
+.android-shell .stats-details button {
+  padding-block: 0.5rem;
+}
+
+.android-shell .stats-details li p {
+  margin-top: 0;
+}
 
 @container (max-width: 29rem) {
-  .android-shell .stats-activity header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
-  .android-shell .stats-filters { display: contents; }
-  .android-shell .stats-filters select:last-child { grid-area: 1 / 2; }
+  .android-shell .stats-activity header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+
+  .android-shell .stats-filters {
+    display: contents;
+  }
+
+  .android-shell .stats-filters > .stats-select-wrap:last-child {
+    grid-area: 1 / 2;
+  }
 }
+
 /* 七列放不下 48px 触控区时，与年度日历一样每周一列。 */
 @container (width < 336px) {
-  .android-shell .stats-calendar { grid-template: repeat(7, auto) / 28px; grid-auto-flow: column; grid-auto-columns: 1fr; }
-  .android-shell .stats-cell:first-child { grid-column-start: auto; grid-row-start: var(--first-day); }
+  .android-shell .stats-calendar {
+    grid-template: repeat(7, auto) / 28px;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+
+  .android-shell .stats-cell:first-child {
+    grid-column-start: auto;
+    grid-row-start: var(--first-day);
+  }
 }
+
 @container (min-width: 38rem) {
-  .android-shell .stats-activity { display: grid; grid-template-columns: minmax(336px, 1fr) minmax(0, 1fr); column-gap: 1.5rem; align-items: start; }
-  .android-shell .stats-activity header,.android-shell .stats-activity > p { grid-column: 1 / -1; }
-  .android-shell .stats-details { margin-top: 1rem; padding-top: 0; border-top: 0; }
-  .android-shell .stats-details li { grid-template-columns: minmax(0, 1fr); gap: .125rem; }
+  .android-shell .stats-activity {
+    display: grid;
+    grid-template-columns: minmax(336px, 1fr) minmax(0, 1fr);
+    column-gap: 1.25rem;
+    align-items: start;
+  }
+
+  .android-shell .stats-activity header,
+  .android-shell .stats-activity > p {
+    grid-column: 1 / -1;
+  }
+
+  .android-shell .stats-details li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
 }
+
 @media (forced-colors: active) {
-  .stats-cell span,.stats-legend i { forced-color-adjust: none; }
-  .android-shell .stats-cell[data-level="0"] span { color: CanvasText; }
-  .stats-cell[aria-current=date] span::after { background: CanvasText; outline-color: Canvas; }
-  .stats-cell[aria-pressed=true] span { outline-color: Highlight; }
-  .statistics .stats-cell:focus-visible { outline-color: CanvasText; }
+  .stats-cell span,
+  .stats-legend i {
+    forced-color-adjust: none;
+  }
+
+  .android-shell .stats-cell[data-level='0'] span {
+    color: CanvasText;
+  }
+
+  .stats-cell[aria-current='date'] span::after {
+    background: CanvasText;
+    outline-color: Canvas;
+  }
+
+  .stats-cell[aria-pressed='true'] span {
+    outline-color: Highlight;
+  }
+
+  .statistics .stats-cell:focus-visible {
+    outline-color: CanvasText;
+  }
 }

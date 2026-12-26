@@ -1,8 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { categories, categoryTerms, type Category } from './collect';
 import { Button } from './components/ui/button';
+import { GroupedCard } from './components/ui/grouped-card';
+import { Icon } from './components/ui/icon';
+import { Select } from './components/ui/select';
+import { MenuActions } from './context-menu';
 import { isAndroid } from './platform';
+import { workMenu, type OpenWork } from './work-dialog';
 import './statistics.css';
 
 type Activity = {work_id: number; title: string; action: string; note: string | null};
@@ -21,7 +26,8 @@ function calendar(year: number) {
 
 function level(count: number) { return Math.min(4, count); }
 
-export function Statistics({timeZone, openWork, revision}: {timeZone: string; openWork: (id: number) => void; revision: number}) {
+export function Statistics({timeZone, openWork, revision}: {timeZone: string; openWork: OpenWork; revision: number}) {
+  const setMenu = useContext(MenuActions);
   const today = new Intl.DateTimeFormat('sv-SE', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
   const [year, setYear] = useState(Number(today.slice(0, 4)));
   const [category, setCategory] = useState<Category | ''>('');
@@ -80,44 +86,52 @@ export function Statistics({timeZone, openWork, revision}: {timeZone: string; op
   }
 
   return <section className="statistics" aria-label="个人统计">
-    {data && <div className="stats-summary" role="group" aria-label="收藏概览">{(Object.keys(categories) as Category[]).map(key => {
+    {data && <GroupedCard className="stats-summary" role="group" aria-label="收藏概览">{(Object.keys(categories) as Category[]).map(key => {
       const summary = data.summary[key];
-      return <section key={key}><h2>{categories[key]}</h2><dl>{[summary.wanted, summary.active, summary.completed].map((value, index) =>
-        <div key={index}><dt>{categoryTerms[key].states[index]}</dt><dd>{value}</dd></div>)}</dl>
-        <p>累计完成 {summary.completed_works} 部作品 · {summary.completed_rounds} 轮</p></section>;
-    })}</div>}
-    <section className="stats-activity"><header><div className="stats-heading"><h2>活动日历</h2>{data && <p>全年 {total} 次活动</p>}</div>
+      return <section key={key}>
+        <h2><Icon name={key} size={15} className="stats-category-icon"/><span>{categories[key]}</span></h2>
+        <dl className="tnum">{[summary.wanted, summary.active, summary.completed].map((value, index) =>
+          <div key={index}><dt>{categoryTerms[key].states[index]}</dt><dd className="tnum">{value}</dd></div>)}</dl>
+        <p className="tnum">累计完成 {summary.completed_works} 部作品 · {summary.completed_rounds} 轮</p>
+      </section>;
+    })}</GroupedCard>}
+    <section className="stats-activity"><header><div className="stats-heading"><h2>活动日历</h2>{data && <p className="tnum">全年 {total} 次活动</p>}</div>
       <div className="stats-filters"><div role="group" aria-label="统计年份" className="stats-year">
-        <Button variant="ghost" aria-label="上一年" disabled={year <= 1} onClick={() => setYear(year - 1)}>‹</Button><span>{year} 年</span>
-        <Button variant="ghost" aria-label="下一年" disabled={year >= 9998} onClick={() => setYear(year + 1)}>›</Button></div>
-        {isAndroid && <select aria-label="统计月份" value={month} onChange={event => select(`${event.target.value}-01`)}>
+        <Button variant="ghost" size="icon-sm" aria-label="上一年" disabled={year <= 1} onClick={() => setYear(year - 1)}><Icon name="chevron-left" size={16}/></Button>
+        <span className="tnum">{year} 年</span>
+        <Button variant="ghost" size="icon-sm" aria-label="下一年" disabled={year >= 9998} onClick={() => setYear(year + 1)}><Icon name="chevron-right" size={16}/></Button></div>
+        {isAndroid && <Select size="sm" wrapperClassName="stats-select-wrap" aria-label="统计月份" value={month} onChange={event => select(`${event.target.value}-01`)}>
           {dates.filter(date => date.endsWith('-01')).map(date => <option key={date} value={date.slice(0, 7)}>{Number(date.slice(5, 7))} 月</option>)}
-        </select>}
-        <select aria-label="统计类别" value={category} onChange={event => setCategory(event.target.value as Category | '')}><option value="">全部类别</option>
-          {Object.entries(categories).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></div></header>
-      {result?.error ? <p role="alert">读取统计失败：{result.error} <Button variant="outline" onClick={() => setRetry(retry + 1)}>重试</Button></p> : !data ? <p role="status">正在读取统计…</p> : <>
-        <div className="stats-months">
+        </Select>}
+        <Select size="sm" wrapperClassName="stats-select-wrap" aria-label="统计类别" value={category} onChange={event => setCategory(event.target.value as Category | '')}><option value="">全部类别</option>
+          {Object.entries(categories).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</Select></div></header>
+      {result?.error ? <p role="alert">读取统计失败：{result.error} <Button variant="outline" size="sm" onClick={() => setRetry(retry + 1)}>重试</Button></p> : !data ? <p role="status">正在读取统计…</p> : <>
+        <GroupedCard className="stats-months">
           <div className="stats-scroll"><div ref={cells} className="stats-calendar" style={calendarStyle}>
-            {!isAndroid && dates.map((date, index) => date.endsWith('-01') && <span key={date} className="month-label" style={{gridColumn: 2 + Math.floor((index + offset) / 7), gridRow: 1}}>{Number(date.slice(5, 7))}月</span>)}
+            {!isAndroid && dates.map((date, index) => date.endsWith('-01') && <span key={date} className="month-label tnum" style={{gridColumn: 2 + Math.floor((index + offset) / 7), gridRow: 1}}>{Number(date.slice(5, 7))}月</span>)}
             {['一', '二', '三', '四', '五', '六', '日'].map((day, index) => <span key={day} className="weekday-label" style={isAndroid ? undefined : {gridColumn: 1, gridRow: index + 2}}>{!isAndroid && '周'}{day}</span>)}
             <div className="stats-cells" role="group" aria-label="每日活动，方向键切换日期">{visibleDates.map((date, index) => {
               const count = data.days[date]?.length ?? 0;
               const label = `${date}，${count} 次活动`;
               const week = Math.floor((index + offset) / 7);
               const weekday = (index + offset) % 7;
-              return <button key={date} aria-label={label} title={label} aria-current={date === today ? 'date' : undefined}
+              return <button key={date} type="button" aria-label={label} title={label} aria-current={date === today ? 'date' : undefined}
                 aria-pressed={date === selected} tabIndex={date === selected ? 0 : -1} className="stats-cell" data-level={level(count)}
                 style={isAndroid ? undefined : {gridColumn: 2 + week, gridRow: 2 + weekday}}
                 onKeyDown={event => move(event, index)} onClick={() => select(date)}>
-                <span>{isAndroid && Number(date.slice(-2))}</span>
+                <span className="tnum">{isAndroid && Number(date.slice(-2))}</span>
               </button>;
             })}</div>
           </div></div>
           <footer><span>时区 · {timeZone}</span><div role="img" aria-label="活动次数从少到多" className="stats-legend">少 {[0, 1, 2, 3, 4].map(value => <i key={value} data-level={value}/>)} 多</div></footer>
-        </div>
-        <section className="stats-details" aria-live="polite"><h3><time dateTime={selected}>{new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long',timeZone:'UTC'}).format(new Date(`${selected}T00:00:00Z`))}</time><span>{entries.length} 次活动</span></h3>
-          {entries.length ? <ul>{entries.map((entry, index) => <li key={index}><span>{entry.action}</span><div><button onClick={() => openWork(entry.work_id)}>{entry.title}</button>{entry.note && <p>{entry.note}</p>}</div></li>)}</ul> : <p>这一天没有活动。</p>}
-        </section>
+        </GroupedCard>
+        <GroupedCard className="stats-details-card">
+          <section className="stats-details" aria-live="polite"><h3><time className="tnum" dateTime={selected}>{new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long',timeZone:'UTC'}).format(new Date(`${selected}T00:00:00Z`))}</time><span className="tnum">{entries.length} 次活动</span></h3>
+            {entries.length ? <ul>{entries.map((entry, index) => <li key={index}><span>{entry.action}</span><div>
+              <button type="button" onClick={() => openWork(entry.work_id)} onContextMenu={() => setMenu(workMenu(openWork, entry.work_id))}>{entry.title}</button>
+              {entry.note && <p>{entry.note}</p>}</div></li>)}</ul> : <p>这一天没有活动。</p>}
+          </section>
+        </GroupedCard>
       </>}
     </section>
   </section>;

@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Button } from './components/ui/button';
+import { GroupedCard, GroupedRow } from './components/ui/grouped-card';
 import { Input } from './components/ui/input';
 import { cancelEditor, Dialog, revealDialogError } from './dialog';
 import { quantity } from './quantity';
@@ -34,7 +35,7 @@ export function GameRecord({row, roundId, reload, saved}: {row:WorkDetail; round
   const eventId = useRef('');
   const saving = useRef(false);
   const sourcePlatforms = row.facts?.filter(fact => ['平台','游戏平台'].includes(fact.label)).flatMap(fact => fact.value.split(/[、,，/]/).map(value => value.trim()).filter(Boolean)) ?? [];
-  const choices = [...new Set([...sourcePlatforms,...game.platforms,...platforms,'PC','PlayStation','Xbox','Nintendo Switch'])];
+  const choices = [...new Set([...sourcePlatforms,...game.platforms,...platforms,'PC','掌机','Xbox','PlayStation','Nintendo Switch'])];
   const amount = /^(\d{1,18})(?:\.(\d))?$/.exec(hours);
   const scaled = amount ? BigInt(amount[1])*10n + BigInt(amount[2] ?? 0) : null;
   const after = scaled === null ? null : (editor === 'initial' ? 0n : BigInt(game.hours_scaled ?? '0')) + scaled;
@@ -106,27 +107,54 @@ export function GameRecord({row, roundId, reload, saved}: {row:WorkDetail; round
     } catch (reason) {setError(String(reason));} finally {saving.current=false;setBusy(false);}
   }
   return <section className="game-record grid gap-3" aria-label="游戏游玩记录">
-    <div className="flex flex-wrap items-center justify-between gap-2"><div><h3>累计游玩</h3><p className="entry-position">{game.needs_initial_hours ? '待设置' : `${quantity(game.hours_scaled ?? '0')} 小时`}</p></div>
-      <Button size="sm" onClick={() => open(game.needs_initial_hours ? 'initial' : 'hours')}>{game.needs_initial_hours ? titles.initial : titles.hours}</Button></div>
-    <div className="flex flex-wrap items-center justify-between gap-2"><div><h3>我的游玩平台</h3><p>{game.platforms.join('、') || '选择平台'}</p></div><Button aria-label="编辑游玩平台" variant="outline" size="sm" onClick={() => open('platforms')}>编辑</Button></div>
-    {roundId != null && <div className="grid gap-2 border-t pt-3"><fieldset className="flex flex-wrap items-center gap-3"><legend className="mb-1 font-semibold">本轮游玩进度</legend>
-      {(['cleared','perfected'] as const).map(key => <label key={key} className="flex items-center gap-1"><input type="checkbox" checked={round[key] || editor === key} disabled={!editable || round[key]} onChange={() => open(key)}/>{titles[key]}</label>)}</fieldset>
-      {(round.enabled || editable) && <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm">{round.enabled ? achievementCount(round) : '未记录成就数量'}</p>
-        {editable && <Button variant="outline" size="sm" onClick={() => open('achievements')}>{round.enabled ? '更新成就进度' : '设置成就进度'}</Button>}</div>}</div>}
+    <GroupedCard className="game-card">
+      <GroupedRow className="game-row"
+        label={<span className="game-row-label">累计游玩</span>}
+        trailing={<Button size="sm" onClick={() => open(game.needs_initial_hours ? 'initial' : 'hours')}>{game.needs_initial_hours ? titles.initial : titles.hours}</Button>}>
+        <p className="entry-position tnum">{game.needs_initial_hours ? '待设置' : `${quantity(game.hours_scaled ?? '0')} 小时`}</p>
+      </GroupedRow>
+      <GroupedRow className="game-row"
+        label={<span className="game-row-label">我的游玩平台</span>}
+        trailing={<Button aria-label="编辑游玩平台" variant="outline" size="sm" onClick={() => open('platforms')}>编辑</Button>}>
+        <p className={game.platforms.length ? 'game-platforms-value' : 'entry-muted'}>{game.platforms.join('、') || '选择平台'}</p>
+      </GroupedRow>
+    </GroupedCard>
+    {roundId != null && <GroupedCard className="game-card">
+      <GroupedRow className="game-row-block">
+        <fieldset className="game-milestones">
+          <legend className="game-row-label">本轮游玩进度</legend>
+          <div className="game-chip-list">
+            {(['cleared','perfected'] as const).map(key => <label key={key} className="game-chip" data-checked={round[key] || editor === key ? 'true' : undefined}>
+              <input type="checkbox" checked={round[key] || editor === key} disabled={!editable || round[key]} onChange={() => open(key)}/>
+              <span>{titles[key]}</span>
+            </label>)}
+          </div>
+        </fieldset>
+      </GroupedRow>
+      {(round.enabled || editable) && <GroupedRow className="game-row"
+        label={<span className="game-row-label">本轮成就</span>}
+        trailing={editable ? <Button variant="outline" size="sm" onClick={() => open('achievements')}>{round.enabled ? '更新成就进度' : '设置成就进度'}</Button> : undefined}>
+        <p className={round.enabled ? 'game-achievement-value tnum' : 'entry-muted'}>{round.enabled ? achievementCount(round) : '未记录成就数量'}</p>
+      </GroupedRow>}
+    </GroupedCard>}
     {editor && <Dialog title={titles[editor]} close={close}><form className="game-editor grid gap-4" onSubmit={submit} aria-busy={busy} data-draft={hasDraft ? '游戏记录' : undefined}>
-      {editor === 'platforms' && <fieldset className="grid gap-2" disabled={busy}><legend className="sr-only">选择实际玩过的平台</legend>{choices.map(choice => <label key={choice}><input type="checkbox" checked={platforms.includes(choice)} onChange={event => setPlatforms(event.target.checked ? [...platforms,choice] : platforms.filter(value => value !== choice))}/> {choice}</label>)}</fieldset>}
-      {editor === 'achievements' && reviewCounts && <p role="status">最新记录为{achievementCount(round)}，数量记录{round.enabled ? '已开启' : '已关闭'}。请核对后保存。</p>}
-      {editor === 'achievements' && <fieldset className="game-counts grid gap-3" disabled={busy}><label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/> 记录成就进度</label>
-        {enabled && <><label>已解锁<Input value={unlocked} inputMode="numeric" onChange={event => setUnlocked(event.target.value)}/></label><label>成就总数<Input value={total} inputMode="numeric" placeholder="可留空" onChange={event => setTotal(event.target.value)}/></label>
-          {!validCounts && <p role="status">请填写非负整数；总数须为正整数且不少于已解锁数。已达全成就时两者须相等。</p>}
-          {validCounts && !round.perfected && count === maximum && <p role="status">保存后将同时记录本轮全成就。</p>}</>}</fieldset>}
+      {editor === 'platforms' && <fieldset className="game-chip-list" disabled={busy}><legend className="sr-only">选择实际玩过的平台</legend>{choices.map(choice =>
+        <label key={choice} className="game-chip" data-checked={platforms.includes(choice) ? 'true' : undefined}>
+          <input type="checkbox" checked={platforms.includes(choice)} onChange={event => setPlatforms(event.target.checked ? [...platforms,choice] : platforms.filter(value => value !== choice))}/>
+          <span>{choice}</span>
+        </label>)}</fieldset>}
+      {editor === 'achievements' && reviewCounts && <p role="status" className="game-status-banner">最新记录为{achievementCount(round)}，数量记录{round.enabled ? '已开启' : '已关闭'}。请核对后保存。</p>}
+      {editor === 'achievements' && <fieldset className="game-counts grid gap-3" disabled={busy}><label className="game-toggle-label"><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/><span>记录成就进度</span></label>
+        {enabled && <><label>已解锁<Input className="tnum" value={unlocked} inputMode="numeric" onChange={event => setUnlocked(event.target.value)}/></label><label>成就总数<Input className="tnum" value={total} inputMode="numeric" placeholder="可留空" onChange={event => setTotal(event.target.value)}/></label>
+          {!validCounts && <p role="status" className="text-[length:var(--text-footnote)] text-[color:var(--semantic-destructive)]">请填写非负整数；总数须为正整数且不少于已解锁数。已达全成就时两者须相等。</p>}
+          {validCounts && !round.perfected && count === maximum && <p role="status" className="game-status-banner">保存后将同时记录本轮全成就。</p>}</>}</fieldset>}
       {(editor === 'hours' || editor === 'initial' || (editor === 'achievements' && !game.needs_initial_hours)) && <>
         <label>{editor === 'initial' ? '已有累计小时数' : editor === 'hours' ? '本次新增小时数' : '同时追加小时数'}
-          <Input data-autofocus={editor !== 'achievements' || undefined} inputMode="decimal" value={hours} disabled={busy} required={editor !== 'achievements'}
+          <Input className="tnum" data-autofocus={editor !== 'achievements' || undefined} inputMode="decimal" value={hours} disabled={busy} required={editor !== 'achievements'}
             placeholder={editor === 'achievements' ? '可留空' : undefined} aria-describedby={hoursHintId} aria-invalid={hoursTouched && !validHours && (editor !== 'achievements' || combinedHours)}
             onBlur={() => setHoursTouched(true)} onChange={event => setHours(event.target.value)}/></label>
-        <p id={hoursHintId} role="status" className="entry-muted empty:hidden">{(editor !== 'achievements' || combinedHours) && hoursHint}</p></>}
-      {(editor === 'cleared' || editor === 'perfected') && <div><p>{fill ? `将已解锁成就从 ${round.unlocked} 补到 ${round.total}` : `记录本轮「${titles[editor]}」的达成日期？`}</p><p className="entry-muted mt-2">达成日期保存后不可撤销，仍可继续本轮游玩。</p></div>}
+        <p id={hoursHintId} role="status" className="entry-muted tnum empty:hidden">{(editor !== 'achievements' || combinedHours) && hoursHint}</p></>}
+      {(editor === 'cleared' || editor === 'perfected') && <div className="grid gap-1.5"><p className="text-[length:var(--text-body)]">{fill ? `将已解锁成就从 ${round.unlocked} 补到 ${round.total}` : `记录本轮「${titles[editor]}」的达成日期？`}</p><p className="entry-muted">达成日期保存后不可撤销，仍可继续本轮游玩。</p></div>}
       {error && <div role="alert" ref={revealDialogError}><span>{error}</span> <Button type="button" variant="outline" disabled={busy} onClick={refresh}>重新载入</Button></div>}
       <div className="dialog-actions flex justify-end gap-2"><Button type="button" variant="outline" onClick={cancelEditor} disabled={busy}>取消</Button><Button disabled={busy || !canSave}>{fill ? '确认补足' : reviewCounts ? '确认保存' : '保存'}</Button></div>
     </form></Dialog>}

@@ -33,6 +33,32 @@ export async function checkStatistics(page, origin) {
   await page.keyboard.press('Escape');
   assert.ok(await trigger.evaluate(el => el === document.activeElement));
   assert.equal(await leap.getAttribute('aria-pressed'),'true');
+  // 统计页当日活动作品标题右键菜单（仅传 work_id，无进度项，记录设置前带分割线）
+  await trigger.click({button:'right'});
+  const menu = page.getByRole('menu',{name:'快捷操作'});
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['我的记录','作品资料','写感想','记录设置']);
+  assert.equal(await menu.locator('.app-menu-separator').count(), 1);
+  await menu.getByRole('menuitem',{name:'我的记录',exact:true}).click();
+  const detail = page.getByRole('dialog',{name:'跨年感想'});
+  await detail.getByRole('button',{name:'我的记录',pressed:true}).waitFor();
+  // 详情区右键菜单支持切换视图，首次 Esc 仅收起菜单保留弹窗
+  await detail.locator('.entry-identity').click({button:'right'});
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['作品资料','写感想','记录设置']);
+  assert.equal(await menu.locator('.app-menu-separator').count(), 1);
+  await page.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
+  assert.ok(await detail.isVisible());
+  await detail.locator('.entry-identity').click({button:'right'});
+  await menu.getByRole('menuitem',{name:'作品资料',exact:true}).click();
+  await detail.getByRole('button',{name:'作品资料',pressed:true}).waitFor();
+  await detail.locator('.entry-identity').click({button:'right'});
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['我的记录','写感想','记录设置']);
+  await page.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
+  await page.keyboard.press('Escape');
+  assert.ok(await trigger.evaluate(el => el === document.activeElement));
   await page.getByRole('combobox',{name:'统计类别'}).selectOption('book');
   await page.getByText('全年 0 次活动',{exact:true}).waitFor();
   await page.getByText('这一天没有活动。',{exact:true}).waitFor();
