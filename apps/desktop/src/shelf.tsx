@@ -20,8 +20,8 @@ function compareRows(left: Row, right: Row, sort: ShelfSort): number {
     return titleCollator.compare(left.title, right.title);
   }
   if (sort === 'updatedDesc') {
-    return (right.latest_note_at_ms ?? 0) - (left.latest_note_at_ms ?? 0)
-      || (right.round_id ?? 0) - (left.round_id ?? 0);
+    return (right.latest_activity_at_ms ?? Number.MIN_SAFE_INTEGER)
+      - (left.latest_activity_at_ms ?? Number.MIN_SAFE_INTEGER);
   }
   return 0;
 }

@@ -15,6 +15,7 @@
 
 ## 状态与数据唯一真源
 
+- **书架最近记录**　`apps/desktop/src-tauri/src/lib.rs` 的 `library_snapshot` 按作品取所有事件的 `MAX(submitted_at_ms)`，与云同步摘要的最近记录口径一致。`list_library` 和 `get_work` 返回 `latest_activity_at_ms`，无事件时为 `null`。书架在现有分组内按提交时间倒序，未记录的作品排在组尾。
 - **个人库**　`apps/desktop/src-tauri/src/settings.rs` 的 `SettingsFile::for_app`、`SettingsFile::for_android`、`SettingsFile::library` 定位库目录。磁盘以 `library.json`、`works/<work_id>.json` 和 `assets/<sha256>.<ext>` 为准。`store/src/json/codec.rs` 的 `encode_work`、`decode_document` 区分格式 1 和含游戏记录的格式 2。`store/src/json/mod.rs` 的 `Library::load_with` 通过 `store/src/lib.rs` 的 `prepare` 和 `store/src/schema.sql` 建立内存 SQLite，用于校验和派生查询。`Library::catalog` 读取目录，`Library::work_snapshot` 读取单作。
 - **并发与版本**　`store/src/json/mod.rs` 的 `Library::lock` 取得 `library.lock` 后先执行 `sync::recover`。`Snapshot::revision` 由库 ID 与作品原始字节的 SHA-256 组成。`Library::write` 拒绝向存在 `issues` 的库写入，检查传入的期望版本和目标作品，落盘前再核对清单与原作品。
 - **设置与凭据**　`apps/desktop/src-tauri/src/settings.rs` 的 `DEFAULTS` 引入 `apps/desktop/default-settings.json`，`overlay` 叠加库目录的 `settings.json`。`SettingsFile::update` 在 `settings.lock` 下更新用户覆盖项。`apps/desktop/src-tauri/src/sync/mod.rs` 的 `Saved::entry`、`Vault` 与 `apps/desktop/src-tauri/src/sources/twitch.rs` 的 `entry` 使用系统凭据库。设置、凭据和同步口令严禁进入收藏备份。

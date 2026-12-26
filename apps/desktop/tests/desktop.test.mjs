@@ -43,6 +43,7 @@ async function openPreferences(page) {
     const rows = ['Book B','Book A','游戏样本'].map((title,index) => ({
       work_id:index+1,title,category:index === 2 ? 'game' : 'book',outcome:'wanted',
       completions:[],position_scaled:'0',version_hint:'初版',latest_note:'读后感',
+      latest_note_at_ms:20-index,latest_activity_at_ms:20+index,
     }));
     const summary = {wanted:0,active:0,completed:0,completed_works:0,completed_rounds:0};
     window.__TAURI_INTERNALS__ = {invoke:async (cmd,args) => {
@@ -63,6 +64,20 @@ async function openPreferences(page) {
   await page.goto(origin);
   await page.getByRole('button',{name:/Book B/}).waitFor();
 }
+
+test('最近记录按最新活动排序，即使感想更早', async () => {
+  const page = await browser.newPage();
+  try {
+    await openPreferences(page);
+    await page.getByRole('button',{name:'设置',exact:true}).click();
+    await settingsRow(page,'视图与书架').click();
+    await page.getByRole('combobox',{name:'默认排序方式'}).selectOption('updatedDesc');
+    await page.getByText('默认排序设置已保存').waitFor();
+    await leaveSettings(page);
+    await page.locator('.shelf-card').first().waitFor();
+    assert.deepEqual(await page.locator('.shelf-card strong').allTextContents(),['Book A','Book B']);
+  } finally {await page.close();}
+});
 
 for (const [platform,options] of [['桌面',{viewport:{width:1440,height:900}}],['Android',android]]) {
   test(`${platform} · 设置目录与三态外观即时生效，重启保留并跟随系统配色`, async () => {
@@ -249,12 +264,17 @@ async function openImports(page) {
                   after:partial ? 'wanted' : 'active',beforePercent:null,afterPercent:partial ? null : 68,
                   markedOn:null,changes:['新增收藏'],reasons:[],result:'added',allowed:['skip','apply'],defaultDecision:'apply'}],
               });
+            }).then(preview => {
+              delete window.cancelPreview;
+              return preview;
             });
           }
           case 'cancel_external_import':
             if (args.jobId !== window.jobId) throw Error('任务标识错误');
-            window.cancelPreview();
+            window.cancelledJob = args.jobId;
             delete window.finishPreview;
+            if (!window.cancelPreview) return {status:'cancelled'};
+            window.cancelPreview();
             return {status:'stopping'};
           case 'confirm_external_import':
             window.confirmation = args;
@@ -272,6 +292,80 @@ async function openImports(page) {
   await settingsRow(page,'导入导出').click();
   await page.getByText('未配置 API Key',{exact:true}).waitFor();
   await checkSettingsLayout(page);
+}
+
+async function deferCommand(page,command) {
+  await page.evaluate(command => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = (cmd,args) => cmd === command
+      ? new Promise((_,reject) => {window.failCommand = reject;}) : invoke(cmd,args);
+  },command);
+}
+
+test('慢速检查更新失败时保留正在拉取的导入页面', async () => {
+  const page = await browser.newPage(android);
+  try {
+    await openImports(page);
+    await page.getByRole('button',{name:'返回设置',exact:true}).click();
+    await deferCommand(page,'check_app_update');
+    await settingsRow(page,'检查更新').click();
+    await settingsRow(page,'导入导出').click();
+    await page.getByLabel('豆瓣 ID 或个人主页链接').fill('reader-42');
+    await page.getByRole('button',{name:'拉取预览',exact:true}).click();
+    await page.waitForFunction(() => !!window.cancelPreview);
+    await page.evaluate(() => window.failCommand('检查失败'));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.getByRole('button',{name:'取消',exact:true}).click();
+    await page.getByText('已取消豆瓣拉取。').waitFor();
+  } finally {await page.close();}
+});
+
+for (const clear of [false,true]) {
+  const action = clear ? '清除' : '保存';
+  test(`微信读书凭据${action}期间锁定返回并保留错误提示`, async () => {
+    const page = await browser.newPage(clear ? android : {});
+    const button = name => page.getByRole('button',{name,exact:true});
+    try {
+      await openImports(page);
+      await page.getByLabel('微信读书 Skill API Key',{exact:true}).fill('wrk-fixture');
+      if (clear) {
+        await button('保存凭据').click();
+        await button('清除凭据').click();
+      }
+      await deferCommand(page,clear ? 'clear_weread_key' : 'save_weread_key');
+      await button(clear ? '确认清除' : '保存凭据').click();
+      await page.waitForFunction(() => !!window.failCommand);
+      assert.ok(await button('返回设置').isDisabled());
+      if (clear) await page.evaluate(() => window.dispatchEvent(new Event('afterglow-back',{cancelable:true})));
+      else await page.keyboard.press('Escape');
+      await page.evaluate(() => window.failCommand('写入失败'));
+      await page.getByRole('alert').filter({hasText:action+' API Key 失败：写入失败'}).waitFor();
+      assert.ok(await button('返回设置').isEnabled());
+    } finally {await page.close();}
+  });
+}
+
+for (const action of ['取消','改用本地 CSV 导入']) {
+  test(`外部预览${action}时按任务标识撤销令牌`, async () => {
+    const page = await browser.newPage();
+    const button = name => page.getByRole('button',{name,exact:true});
+    try {
+      await openImports(page);
+      if (action === '取消') {
+        await page.getByLabel('微信读书 Skill API Key',{exact:true}).fill('wrk-fixture');
+        await button('保存凭据').click();
+        await button('拉取书架与进度预览').click();
+      } else {
+        await page.getByLabel('豆瓣 ID 或个人主页链接').fill('reader-42');
+        await button('拉取预览').click();
+      }
+      await page.waitForFunction(() => !!window.finishPreview);
+      await page.evaluate(() => window.finishPreview());
+      await button(action).click();
+      await page.getByRole('dialog').waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(() => window.cancelledJob),await page.evaluate(() => window.jobId));
+    } finally {await page.close();}
+  });
 }
 
 test('本地 CSV · 按类别导出，核对预览统计并提交逐行决定后刷新书架 400×650', async () => {
@@ -779,6 +873,76 @@ test('草稿凭据仅发送至输入时的接收方，切区后可查看慢速�
     await page.getByRole('alert').filter({hasText:'系统凭据库写入失败'}).waitFor();
     assert.equal(await page.getByLabel('服务地址').inputValue(),'https://original.example');
     assert.ok(await page.getByRole('button',{name:'立即同步'}).isEnabled());
+  } finally {await page.close();}
+});
+
+async function openReadySync(page) {
+  page.setDefaultTimeout(4000);
+  await page.addInitScript(() => {
+    const target = {kind:'git',url:'https://git.example/library',branch:'main',path:'',username:'',authenticated:false};
+    window.__TAURI_INTERNALS__ = {invoke:async (cmd,args) => {
+      switch (cmd) {
+        case 'list_library': return {rows:[],issues:[]};
+        case 'list_sources': return [];
+        case 'read_settings': return {};
+        case 'save_settings': return args.value;
+        case 'get_sync_settings': return {enabled:true,target,hasSecret:false,encrypted:false};
+        case 'get_sync_status': return {phase:'ready',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
+        case 'get_sync_size': return {recordBytes:1024,assetBytes:0,assetCount:0,largestAssetBytes:0,limitBytes:65536,totalAssetLimitBytes:65536};
+        default: throw Error(cmd);
+      }
+    }};
+  });
+  await page.goto(origin);
+  await page.getByRole('button',{name:'设置',exact:true}).click();
+  await settingsRow(page,'云同步设置').click();
+}
+
+test('云同步运行时 Escape 保留同步页面', async () => {
+  const page = await browser.newPage();
+  try {
+    await openReadySync(page);
+    await deferCommand(page,'run_sync');
+    await page.getByRole('button',{name:'立即同步'}).click();
+    await page.getByRole('button',{name:'同步中…'}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.failCommand('同步中断'));
+    await page.getByRole('button',{name:'重试同步'}).waitFor();
+  } finally {await page.close();}
+});
+
+test('同步提示偏好保存失败时显示错误并保留开关', async () => {
+  const page = await browser.newPage();
+  try {
+    await openReadySync(page);
+    await deferCommand(page,'save_settings');
+    const notify = page.getByRole('switch',{name:'同步后结果提示'});
+    await notify.click();
+    await page.evaluate(() => window.failCommand('写入失败'));
+    await page.getByRole('alert').filter({hasText:'保存设置失败：写入失败'}).waitFor();
+    assert.ok(await notify.isChecked());
+  } finally {await page.close();}
+});
+
+test('同步提示关闭后清除旧错误横幅，重新开启也不复现', async () => {
+  const page = await browser.newPage();
+  try {
+    await openReadySync(page);
+    await deferCommand(page,'run_sync');
+    await page.getByRole('button',{name:'立即同步'}).click();
+    await page.getByRole('button',{name:'同步中…'}).waitFor();
+    await page.evaluate(() => window.failCommand('同步中断'));
+    await page.getByRole('button',{name:'重试同步'}).waitFor();
+    await leaveSettings(page);
+    const banner = page.locator('.sync-banner');
+    await banner.filter({hasText:'同步中断'}).waitFor();
+    for (const checked of [false,true]) {
+      await page.getByRole('button',{name:'设置',exact:true}).click();
+      await settingsRow(page,'云同步设置').click();
+      await page.getByRole('switch',{name:'同步后结果提示'}).setChecked(checked);
+      await leaveSettings(page);
+      assert.equal(await banner.count(),0);
+    }
   } finally {await page.close();}
 });
 

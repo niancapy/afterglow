@@ -17,8 +17,8 @@ const progressModes: readonly { value: DefaultProgressMode; title: string; descr
   },
   {
     value: 'ongoing',
-    title: '自动持续记录',
-    description: '开始后自动按默认单位持续追踪页数、集数或进度。',
+    title: '预选持续记录',
+    description: '开始阅读或观看时默认预选「持续记录」表单，确认保存后生效。',
   },
 ];
 

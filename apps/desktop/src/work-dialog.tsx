@@ -19,6 +19,7 @@ export type CompletedPass = {round_id: number; pass_number: number; day: string 
 export function passLabel(value: number) { return `${'〇一二三四五六七八九十'[value] ?? value}刷`; }
 export type Row = EntryData & { work_id: number; identity: string | null; outcome: string; archived: boolean; completions: CompletedPass[]; round_id: number | null;
   cover_key?: string | null; round_order?: number | null; pass_number?: number | null; latest_note_at_ms?: number | null;
+  latest_activity_at_ms: number | null;
   mode: string | null; active: boolean; unit: string | null; target_scaled: string | null; position_scaled: string; latest_note: string | null };
 const outcomes = ['wanted', 'open', 'completed'];
 export type WorkDetail = Row & {revision: string; game?:GameData|null};

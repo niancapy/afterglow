@@ -227,10 +227,8 @@ function App() {
   }, [syncBanner]);
 
   useEffect(() => {
-    if (!preferences.syncNotify && syncBanner?.kind === 'success') {
-      setSyncBanner(null);
-    }
-  }, [preferences.syncNotify, syncBanner]);
+    if (!preferences.syncNotify) setSyncBanner(null);
+  }, [preferences.syncNotify]);
 
   async function readPreferences() {
     try {
@@ -769,7 +767,7 @@ function App() {
             </header>
           )}
 
-          {syncBanner && !inSettings && (
+          {preferences.syncNotify && syncBanner && !inSettings && (
             <div className="sync-banner" data-kind={syncBanner.kind} role={syncBanner.kind === 'error' ? 'alert' : 'status'}>
               <Icon
                 name={syncBanner.kind === 'success' ? 'check' : 'alert-circle'}

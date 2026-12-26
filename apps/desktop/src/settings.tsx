@@ -298,13 +298,13 @@ export function Settings({
         return;
       }
       event.preventDefault();
-      if (saving) return;
+      if (saving || sync.busy) return;
       if (activeSubpage !== null) goHome();
       else back();
     }
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [activeSubpage, back, goHome, saving]);
+  }, [activeSubpage, back, goHome, saving, sync.busy]);
 
   // Android afterglow-back：首次挂载时一次性注册并用 ref 读最新状态，确保始终排在父级监听之前
   const backStateRef = useRef({ activeSubpage, saving, goHome });
@@ -356,9 +356,9 @@ export function Settings({
     const status = update.state.status;
     if (status === 'idle' || status === 'up-to-date' || status === 'check-error') {
       const outcome = await update.check({ manual: true });
-      if (outcome === 'up-to-date') return;
-      openSubpage('检查更新');
-      return;
+      const current = backStateRef.current;
+      if (!outcome || outcome === 'up-to-date') return;
+      if (!scrollContainer.current || current.activeSubpage !== null || current.saving) return;
     }
     openSubpage('检查更新');
   }
@@ -590,13 +590,16 @@ export function Settings({
               )}
 
               {activeSubpage === '云同步设置' && !isAndroid && (
-                <SyncPanel
-                  model={sync}
-                  timeZone={prefs.timeZone}
-                  syncNotify={prefs.syncNotify}
-                  savingPrefs={saving}
-                  onSyncNotifyChange={checked => void save({ syncNotify: checked }, '同步提示')}
-                />
+                <>
+                  {feedbackNode}
+                  <SyncPanel
+                    model={sync}
+                    timeZone={prefs.timeZone}
+                    syncNotify={prefs.syncNotify}
+                    savingPrefs={saving}
+                    onSyncNotifyChange={checked => void save({ syncNotify: checked }, '同步提示')}
+                  />
+                </>
               )}
 
               {activeSubpage === '网络与代理' && (

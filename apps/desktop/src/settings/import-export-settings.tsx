@@ -356,7 +356,6 @@ export function ImportExportSettingsSubpage({
   const [wereadStatus, setWereadStatus] = useState<WereadKeyState | 'loading' | 'unknown'>('loading');
   const [wereadStatusAttempt, setWereadStatusAttempt] = useState(0);
   const [wereadKeyInput, setWereadKeyInput] = useState('');
-  const [wereadKeyBusy, setWereadKeyBusy] = useState(false);
   const [confirmClearWeread, setConfirmClearWeread] = useState(false);
   const [wereadKeyNotice, setWereadKeyNotice] = useState('');
   const [wereadKeyError, setWereadKeyError] = useState('');
@@ -380,7 +379,7 @@ export function ImportExportSettingsSubpage({
   }, [wereadStatusAttempt]);
 
   async function handleSaveWereadKey() {
-    if (wereadKeyBusy || operation) return;
+    if (locked) return;
     const validation = validWereadKey(wereadKeyInput);
     if (validation) {
       setWereadKeyError(validation);
@@ -388,7 +387,7 @@ export function ImportExportSettingsSubpage({
       return;
     }
     const apiKey = wereadKeyInput.trim();
-    setWereadKeyBusy(true);
+    setOperation('save');
     setWereadKeyError('');
     setWereadKeyNotice('');
     try {
@@ -399,13 +398,13 @@ export function ImportExportSettingsSubpage({
     } catch (reason) {
       setWereadKeyError(`保存 API Key 失败：${String(reason)}`);
     } finally {
-      setWereadKeyBusy(false);
+      setOperation(null);
     }
   }
 
   async function handleClearWereadKey() {
-    if (wereadKeyBusy || operation) return;
-    setWereadKeyBusy(true);
+    if (locked) return;
+    setOperation('save');
     setWereadKeyError('');
     setWereadKeyNotice('');
     try {
@@ -417,7 +416,7 @@ export function ImportExportSettingsSubpage({
     } catch (reason) {
       setWereadKeyError(`清除 API Key 失败：${String(reason)}`);
     } finally {
-      setWereadKeyBusy(false);
+      setOperation(null);
     }
   }
 
@@ -516,6 +515,20 @@ export function ImportExportSettingsSubpage({
       else setWereadError(message);
     }
     setActiveJob(current => current?.jobId === activeJob.jobId ? { ...current, cancelling: false } : current);
+  }
+
+  async function dismissExternalPreview(preview: ExternalImportPreview) {
+    setExternalPreview(null);
+    setOperation('import');
+    try {
+      await cancelExternalImport(preview.jobId);
+    } catch (reason) {
+      const message = `撤销预览失败：${String(reason)}`;
+      if (preview.source === 'douban') setDoubanError(message);
+      else setWereadError(message);
+    } finally {
+      setOperation(null);
+    }
   }
 
   async function handleConfirmExternal(
@@ -738,7 +751,7 @@ export function ImportExportSettingsSubpage({
       {/* 卡片 3：豆瓣 ID 同步（公开主页拉取） */}
       <ListGroup
         title="豆瓣 ID 同步"
-        footer="仅读取豆瓣公开主页与 RSS 动态，无需登录密码或 Cookie；请求遵循「网络与代理」设置。"
+        footer="仅读取豆瓣公开主页与 RSS 动态，无需登录密码或 Cookie。数据源中仅 Bangumi 遵循软件代理设置。豆瓣、微信读书同步与检查更新均直连。"
       >
         <ListRow className="settings-row-stack">
           <label className="grid gap-1.5 font-medium text-foreground">
@@ -859,7 +872,7 @@ export function ImportExportSettingsSubpage({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={wereadKeyBusy}
+                disabled={locked}
                 onClick={() => {
                   setWereadStatus('loading');
                   setWereadStatusAttempt(count => count + 1);
@@ -878,7 +891,7 @@ export function ImportExportSettingsSubpage({
               type="password"
               autoComplete="new-password"
               spellCheck={false}
-              disabled={locked || wereadKeyBusy || wereadStatus === 'loading' || wereadStatus === 'unknown'}
+              disabled={locked || wereadStatus === 'loading' || wereadStatus === 'unknown'}
               placeholder={hasWereadEntry ? '输入新密钥以替换（wrk-...）' : 'wrk-...'}
               value={wereadKeyInput}
               onChange={event => {
@@ -893,7 +906,7 @@ export function ImportExportSettingsSubpage({
                 type="button"
                 variant="ghost"
                 className="mr-auto text-destructive"
-                disabled={locked || wereadKeyBusy}
+                disabled={locked}
                 onClick={() => setConfirmClearWeread(true)}
               >
                 清除凭据
@@ -905,7 +918,7 @@ export function ImportExportSettingsSubpage({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={wereadKeyBusy}
+                  disabled={locked}
                   onClick={() => setConfirmClearWeread(false)}
                 >
                   取消
@@ -914,7 +927,7 @@ export function ImportExportSettingsSubpage({
                   type="button"
                   variant="destructive"
                   size="sm"
-                  disabled={wereadKeyBusy}
+                  disabled={locked}
                   onClick={() => void handleClearWereadKey()}
                 >
                   确认清除
@@ -926,14 +939,13 @@ export function ImportExportSettingsSubpage({
               variant="outline"
               disabled={
                 locked ||
-                wereadKeyBusy ||
                 !wereadKeyInput.trim() ||
                 wereadStatus === 'loading' ||
                 wereadStatus === 'unknown'
               }
               onClick={() => void handleSaveWereadKey()}
             >
-              {wereadKeyBusy ? '处理中…' : hasWereadEntry ? '替换凭据' : '保存凭据'}
+              {operation === 'save' ? '处理中…' : hasWereadEntry ? '替换凭据' : '保存凭据'}
             </Button>
           </div>
           {wereadKeyNotice && <p role="status">{wereadKeyNotice}</p>}
@@ -1003,14 +1015,14 @@ export function ImportExportSettingsSubpage({
         <ExternalImportPreviewDialog
           preview={externalPreview}
           busy={externalCommitting}
-          onCancel={() => setExternalPreview(null)}
+          onCancel={() => void dismissExternalPreview(externalPreview)}
           onConfirm={(selections, acceptPartial) =>
             void handleConfirmExternal(selections, acceptPartial)
           }
           onSwitchToCsv={
             externalPreview.source === 'douban'
               ? () => {
-                  setExternalPreview(null);
+                  void dismissExternalPreview(externalPreview);
                   csvSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
               : undefined

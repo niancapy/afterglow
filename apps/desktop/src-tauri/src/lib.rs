@@ -159,6 +159,7 @@ struct LibraryRow {
     position_scaled: String,
     latest_note: Option<String>,
     latest_note_at_ms: Option<i64>,
+    latest_activity_at_ms: Option<i64>,
     round_order: Option<i64>,
     pass_number: Option<i64>,
     facts: Vec<sources::Fact>,
@@ -191,6 +192,7 @@ fn library_snapshot(db: &Connection, work_id: Option<i64>) -> rusqlite::Result<V
             1+(SELECT COUNT(*) FROM rounds WHERE work_id=w.work_id AND outcome='completed' AND round_order<r.round_order) END,
         note.occurred_at_ms, CASE WHEN ?1 IS NOT NULL THEN json_extract(w.source_snapshot_json,'$.facts') END,w.archived_at_ms IS NOT NULL AND r.outcome IS NOT 'completed'
         ,CASE WHEN ?1 IS NOT NULL THEN json_array(w.creation_request_id,w.source_id,w.category,w.external_id,w.created_at_ms) END,w.source_name,w.manual_details_json
+        ,(SELECT MAX(submitted_at_ms) FROM events WHERE work_id=w.work_id)
         FROM works w LEFT JOIN rounds r ON r.round_id=(SELECT round_id FROM rounds WHERE work_id=w.work_id ORDER BY round_order DESC LIMIT 1)
         LEFT JOIN events note ON note.event_id=
             (SELECT event_id FROM events WHERE work_id=w.work_id AND kind='note' ORDER BY event_order DESC LIMIT 1)
@@ -203,6 +205,7 @@ fn library_snapshot(db: &Connection, work_id: Option<i64>) -> rusqlite::Result<V
             cover_key: row.get(11)?, version_hint: row.get(12)?, source_id: row.get(13)?, external_id: row.get(14)?,
             summary: row.get(15)?, round_order: row.get(16)?, pass_number: row.get(17)?, latest_note_at_ms: row.get(18)?,
             archived: row.get(20)?, identity: row.get(21)?, source_name: row.get(22)?, completions: Vec::new(),
+            latest_activity_at_ms: row.get(24)?,
             facts: match row.get::<_,Option<String>>(19)? {
                 Some(json) => serde_json::from_str(&json).map_err(|error| rusqlite::Error::FromSqlConversionFailure(19,rusqlite::types::Type::Text,Box::new(error)))?,
                 None => Vec::new(),
@@ -433,6 +436,23 @@ fn library_summary_reads_saved_status_after_reopen() {
     assert_eq!(rows.len(), 1);
     assert_eq!((rows[0].title.as_str(), rows[0].outcome.as_str()), ("测试", "completed"));
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn latest_activity_uses_submission_times_across_events_per_work() {
+    use afterglow_store::{add_note, collect_manual_wanted, open, record_progress, set_initial_goal, start_round};
+    let mut db = open(std::path::Path::new(":memory:")).unwrap();
+    let work = collect_manual_wanted(&mut db, "w", "book", "九章").unwrap();
+    let other = collect_manual_wanted(&mut db, "other", "book", "新作").unwrap();
+    let round = start_round(&mut db, work, None, "s").unwrap();
+    set_initial_goal(&mut db, round, "章", Some("9")).unwrap();
+    add_note(&mut db, work, "note", "感想").unwrap();
+    record_progress(&mut db, round, "p", "3").unwrap();
+    db.execute("UPDATE events SET submitted_at_ms=CASE event_id WHEN 'p' THEN 300 WHEN 'note' THEN 200 ELSE 100 END", []).unwrap();
+    let rows = library_rows(&db, None).unwrap();
+    let activity = |id| rows.iter().find(|row| row.work_id == id).unwrap().latest_activity_at_ms;
+    assert_eq!(activity(work), Some(300));
+    assert_eq!(activity(other), None);
 }
 
 #[test]
