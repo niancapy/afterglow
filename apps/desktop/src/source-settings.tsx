@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { categories, type Category } from './collect';
 import { Dialog } from './dialog';
 import { Button } from './components/ui/button';
+import { GroupedCard, GroupedRow, GroupedSection } from './components/ui/grouped-card';
 import { CredentialHeading } from './plugin-settings';
 import type { Preferences } from './settings';
 
@@ -30,6 +31,7 @@ export function SourceManagement({enabled = {}, saving, save, error}: {
   const [credentialActions, setCredentialActions] = useState<HTMLDivElement|null>(null);
   const [draft, setDraft] = useState<Record<string, boolean>>({});
   const changes = Object.fromEntries(Object.entries(draft).filter(([id, checked]) => checked !== (enabled[id] ?? true)));
+  const hasChanges = Object.keys(changes).length > 0;
   const [submitted, setSubmitted] = useState<Record<string, boolean>>();
   const confirmed = submitted && !saving && Object.entries(submitted).every(([id, checked]) => (enabled[id] ?? true) === checked);
   useEffect(() => {
@@ -38,39 +40,41 @@ export function SourceManagement({enabled = {}, saving, save, error}: {
     return () => clearTimeout(timer);
   }, [confirmed]);
 
-  return <>
-    <p className="mb-3 text-sm text-muted-foreground">停用后，所有类别都会停止向该来源发起新请求。已收藏的作品仍可查看和续记。</p>
+  return <GroupedSection title="启用的数据源" headerAction={<span className="settings-hint">保存后生效</span>}>
+    <p className="settings-hint">停用后，所有类别都会停止向该来源发起新请求。已收藏的作品仍可查看和续记。</p>
     <div ref={setCredentialActions} className="credential-shortcuts"/>
     {notice}
-    {sources && <fieldset aria-label="启用的数据源" disabled={saving}>
+    {sources && <GroupedCard role="group" aria-label="启用的数据源">
       {sources.map(source => {
         const saved = enabled[source.id] ?? true;
         const checked = draft[source.id] ?? saved;
         const label = checked === saved ? (saved ? '已启用' : '已停用') : `待保存 · ${checked ? '启用' : '停用'}`;
-        return <section key={source.id} aria-label={source.name} className="source-row">
-          <div>
-            <h3>{source.name}</h3>
-            <p className="text-sm">{source.description}</p>
-            <div className="source-meta">
-              <span>支持类别：{source.categories.map(category => categories[category]).join('、')}</span>
-              {source.version && <span>版本 {source.version}</span>}
-            </div>
+        return <GroupedRow key={source.id} role="region" aria-label={source.name} className="source-row">
+          <h3>{source.name}</h3>
+          <label className="source-toggle" data-pending={checked !== saved || undefined}>
+            <span id={`enabled-${source.id}`}>{label}</span>
+            <input className="settings-switch" type="checkbox" disabled={saving} aria-label={source.name}
+              aria-describedby={`enabled-${source.id}`} checked={checked}
+              onChange={event => {setSubmitted(undefined); setDraft({...draft, [source.id]:event.target.checked});}}/>
+          </label>
+          <p>{source.description}</p>
+          <div className="source-meta settings-hint">
+            <span>支持类别：{source.categories.map(category => categories[category]).join('、')}</span>
+            {source.version && <span className="tnum">版本 {source.version}</span>}
           </div>
-          <label className="source-toggle" data-pending={checked !== saved || undefined}><input type="checkbox" aria-label={source.name} aria-describedby={`enabled-${source.id}`} checked={checked}
-            onChange={event => {setSubmitted(undefined); setDraft({...draft, [source.id]:event.target.checked});}}/><span id={`enabled-${source.id}`}>{label}</span></label>
           {source.auth === 'twitch' && <CredentialHeading pluginId={source.id} name={source.name} actions={credentialActions} disabled={saving}/>}
-        </section>;
+        </GroupedRow>;
       })}
-    </fieldset>}
+    </GroupedCard>}
     {sources && <footer className="source-actions">
-      {error ? <p role="alert">{error}</p> : <span role="status">{confirmed && '数据源设置已保存'}</span>}
-      <Button disabled={!Object.keys(changes).length} aria-disabled={saving || undefined} onClick={() => {
+      {error ? <p role="alert">{error}</p> : <span role="status">{confirmed ? '数据源设置已保存' : hasChanges && '有未保存的更改'}</span>}
+      <Button disabled={!hasChanges} aria-disabled={saving || undefined} onClick={() => {
         if (saving) return;
         setSubmitted(changes);
         save(changes);
       }}>{saving ? '保存中…' : '保存'}</Button>
     </footer>}
-  </>;
+  </GroupedSection>;
 }
 
 export function SearchSourceDialog({value, saved, close}: {value: Preferences; saved: (next: Preferences) => void; close: () => void}) {

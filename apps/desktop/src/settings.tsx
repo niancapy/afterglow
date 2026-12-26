@@ -4,18 +4,28 @@ import type { SyncResolution, SyncStatus } from '../src-tauri/src/sync/contract'
 import { isAndroid } from './platform';
 import { invoke } from '@tauri-apps/api/core';
 import { Button } from './components/ui/button';
+import { GroupedCard, GroupedRow, GroupedSection } from './components/ui/grouped-card';
+import { Icon, type IconName } from './components/ui/icon';
 import { Input } from './components/ui/input';
+import { Select } from './components/ui/select';
 import { Dialog, revealDialogError } from './dialog';
 import { SourceManagement } from './source-settings';
-import { fieldStyle, type Category } from './collect';
+import type { Category } from './collect';
 import type { AppUpdate } from './update';
 import defaults from '../default-settings.json';
+import { version } from '../package.json';
 import './settings.css';
 
 export const layouts = {
   compact: '紧凑列表', detail: '详细列表', grid4: '大卡片', grid5: '小卡片',
 };
 export type Layout = keyof typeof layouts;
+const layoutChoices = [
+  ['compact', 'layout-compact', '每行显示标题、版本和进度'],
+  ['grid4', 'layout-grid-lg', '放大封面，便于辨认版本'],
+  ['grid5', 'layout-grid-sm', '每行展示更多封面'],
+  ['detail', 'layout-detail', '在列表中预览最近的感想'],
+] as const;
 type Proxy = {mode: 'system' | 'direct'} | {mode: 'custom'; ip: string; port: number};
 export type DisabledSources = Partial<Record<Category, string[]>>;
 export type Preferences = {layout: Layout; timeZone: string; proxy: Proxy; sourceEnabled?: Record<string, boolean>; disabledSources?: DisabledSources};
@@ -42,26 +52,30 @@ function ProxySettings({value, save}: {value: Proxy; save: (proxy: Proxy) => voi
   const [port, setPort] = useState(value.mode === 'custom' ? String(value.port) : '');
   const unchanged = mode === value.mode && (value.mode !== 'custom' || (ip.trim() === value.ip && Number(port) === value.port));
 
-  return <form className="settings-block" onSubmit={event => {
+  return <form onSubmit={event => {
     event.preventDefault();
     save(mode === 'custom' ? {mode, ip:ip.trim(), port:Number(port)} : {mode});
   }}>
-    <fieldset className="grid gap-3"><legend>网络代理</legend>
-      <div className="proxy-options">
-        {(Object.keys(proxyModes) as Proxy['mode'][]).map(option => <label key={option}>
-          <input type="radio" name="proxy-mode" checked={mode === option} onChange={() => setMode(option)}/>{proxyModes[option]}
-        </label>)}
-      </div>
-      {mode === 'custom' && <>
-        <div className="proxy-address">
-          <label>IP 地址<Input required spellCheck={false} placeholder="127.0.0.1" value={ip} onChange={event => setIp(event.target.value)}
-            ref={input => input?.setCustomValidity(ip && !validIp(ip.trim()) ? '请输入有效的 IPv4 或 IPv6 地址' : '')}/></label>
-          <label>端口<Input type="number" inputMode="numeric" required min="1" max="65535" placeholder="1–65535" value={port} onChange={event => setPort(event.target.value)}/></label>
-        </div>
-        <p className="text-sm text-muted-foreground">使用免认证的 HTTP 代理。</p>
-      </>}
-      <Button className="justify-self-start" type="submit" disabled={unchanged}>保存代理设置</Button>
-    </fieldset>
+    <GroupedSection title="网络代理" headerAction={<span className="settings-hint">保存后生效</span>}>
+      <GroupedCard role="group" aria-label="网络代理">
+        {(Object.keys(proxyModes) as Proxy['mode'][]).map(option =>
+          <GroupedRow key={option} interactive className="p-0">
+            <label className="settings-choice">{proxyModes[option]}<input type="radio" name="proxy-mode"
+              checked={mode === option} onChange={() => setMode(option)}/></label>
+          </GroupedRow>)}
+        {mode === 'custom' && <GroupedRow className="flex-col items-stretch gap-2">
+          <div className="proxy-address">
+            <label>IP 地址<Input required spellCheck={false} placeholder="127.0.0.1" value={ip} onChange={event => setIp(event.target.value)}
+              ref={input => input?.setCustomValidity(ip && !validIp(ip.trim()) ? '请输入有效的 IPv4 或 IPv6 地址' : '')}/></label>
+            <label>端口<Input className="tnum" type="number" inputMode="numeric" required min="1" max="65535" placeholder="1–65535" value={port} onChange={event => setPort(event.target.value)}/></label>
+          </div>
+          <p className="settings-hint">使用免认证的 HTTP 代理。</p>
+        </GroupedRow>}
+        <GroupedRow className="justify-end">
+          <Button type="submit" disabled={unchanged}>保存代理设置</Button>
+        </GroupedRow>
+      </GroupedCard>
+    </GroupedSection>
   </form>;
 }
 
@@ -109,19 +123,21 @@ function BackupFiles({refresh, timeZone, operation, setOperation}: OperationProp
     }
   }
 
-  return <section className="settings-block">
-    <h3>收藏备份</h3>
-    <p className="text-sm text-muted-foreground">JSON 备份包含作品、进度、私人感想和图片，请妥善保管。手机和电脑都可预览后导入，文件上限 64 MiB。</p>
-    <div className="backup-actions">
-      <Button disabled={busy} onClick={() => void transfer('export')}>导出备份</Button>
-      <Button variant="outline" disabled={busy} onClick={() => void transfer('preview')}>导入备份</Button>
-    </div>
+  return <GroupedSection title="收藏备份">
+    <GroupedCard>
+      <GroupedRow leading={<Icon name="archive"/>} label="JSON 备份"
+        description="包含作品、进度、私人感想和图片，请妥善保管。手机和电脑都可预览后导入，文件上限 64 MiB。"/>
+      <GroupedRow className="settings-actions">
+        <Button variant="outline" disabled={busy} onClick={() => void transfer('preview')}>导入备份</Button>
+        <Button variant="secondary" disabled={busy} onClick={() => void transfer('export')}>导出备份</Button>
+      </GroupedRow>
+    </GroupedCard>
     {busy && !preview && <p role="status">正在处理备份…</p>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" ref={revealDialogError}>{error}</p>}
     {preview && <MergePreview backup busy={busy} timeZone={timeZone} resolve={transfer}
       status={{conflicts:preview.conflicts, message:`新增 ${preview.added} 部，合并感想 ${preview.updated} 部，重复 ${preview.identical} 部，需选择版本 ${preview.conflicts.length} 部。`}}/>}
-  </section>;
+  </GroupedSection>;
 }
 
 function RestoreCollection({refresh}: {refresh: () => Promise<void>}) {
@@ -139,11 +155,15 @@ function RestoreCollection({refresh}: {refresh: () => Promise<void>}) {
     } catch (reason) {setError(String(reason));}
     finally {setBusy(false); setConfirm(false);}
   }
-  return <section className="settings-block"><h3>从备份恢复收藏</h3>
-    <p className="text-sm text-muted-foreground">整份文件夹只能恢复到空库。请填写含 library.json 的文件夹路径。已有收藏时，可在上方导入 JSON 备份。</p>
-    <form className="grid gap-2" onSubmit={event => {event.preventDefault(); setError(''); setCount(undefined); setConfirm(true);}}>
-      <label>备份文件夹路径<Input required spellCheck={false} placeholder="~/Backups/Afterglow" value={source} onChange={event => setSource(event.target.value)}/></label>
-      <Button className="justify-self-start" variant="outline" disabled={busy || !source.trim()}>恢复收藏</Button>
+  return <GroupedSection title="从备份恢复收藏">
+    <form onSubmit={event => {event.preventDefault(); setError(''); setCount(undefined); setConfirm(true);}}>
+      <GroupedCard>
+        <GroupedRow label="整份文件夹只能恢复到空库。" description="请填写含 library.json 的文件夹路径。已有收藏时，可在上方导入 JSON 备份。"/>
+        <GroupedRow className="flex-wrap items-end">
+          <label className="grid min-w-0 flex-1 basis-60 gap-1.5">备份文件夹路径<Input required spellCheck={false} placeholder="~/Backups/Afterglow" value={source} onChange={event => setSource(event.target.value)}/></label>
+          <Button variant="outline" disabled={busy || !source.trim()}>恢复收藏</Button>
+        </GroupedRow>
+      </GroupedCard>
     </form>
     {error && <p role="alert" ref={revealDialogError}>恢复失败：{error}</p>}
     {count !== undefined && <p role="status">已恢复 {count} 部作品。</p>}
@@ -152,7 +172,7 @@ function RestoreCollection({refresh}: {refresh: () => Promise<void>}) {
       <div className="mt-4 flex flex-wrap justify-end gap-2"><Button data-autofocus variant="outline" disabled={busy} onClick={() => setConfirm(false)}>取消</Button>
         <Button disabled={busy} onClick={() => void restore()}>{busy ? '正在恢复…' : '确认恢复'}</Button></div>
     </Dialog>}
-  </section>;
+  </GroupedSection>;
 }
 
 export function UpdatePanel({update, close}: {update: AppUpdate; close?: () => void}) {
@@ -161,14 +181,15 @@ export function UpdatePanel({update, close}: {update: AppUpdate; close?: () => v
   const progress = state.status === 'downloading' ? state.progress : null;
   const ready = state.status === 'downloaded' || state.status === 'install-error';
   const canDownload = state.status === 'available' || state.status === 'download-error';
-  return <div className="update-panel">
+  return <div className="update-panel" data-compact={!release || undefined}>
+    {state.status === 'idle' && <span className="tnum">Afterglow v{version}</span>}
     {state.status === 'checking' && <p role="status">正在检查更新…</p>}
-    {state.status === 'up-to-date' && <p role="status">当前已是最新版本 v{state.currentVersion}。</p>}
+    {state.status === 'up-to-date' && <p role="status" className="tnum">当前已是最新版本 v{state.currentVersion}。</p>}
     {state.status === 'check-error' && <p role="alert">更新检查失败：{state.error}</p>}
     {release && <>
-      <p className="flex flex-wrap items-baseline gap-x-3">
+      <p className="tnum flex flex-wrap items-baseline justify-between gap-x-3">
         <span>当前版本 v{release.currentVersion} → <strong>v{release.version}</strong></span>
-        {release.publishedAt && <time className="text-sm text-muted-foreground" dateTime={release.publishedAt}>
+        {release.publishedAt && <time className="settings-hint" dateTime={release.publishedAt}>
           {new Date(release.publishedAt).toLocaleString('zh-CN', {dateStyle: 'medium', timeStyle: 'short'})} 发布
         </time>}
       </p>
@@ -177,19 +198,19 @@ export function UpdatePanel({update, close}: {update: AppUpdate; close?: () => v
         <p>{release.notes.trim() || '本次更新未附带详细说明'}</p>
       </div>
     </>}
-    {progress && <>
+    {progress && <div className="tnum grid gap-1.5">
       <p role="status">已下载 {(progress.downloaded / 1048576).toFixed(1)} MB
         {progress.total ? ` · ${Math.floor(progress.downloaded / progress.total * 100)}%` : null}</p>
       <progress aria-label="更新下载进度" max={progress.total || undefined} value={progress.total ? progress.downloaded : undefined}/>
-    </>}
+    </div>}
     {state.status === 'downloading' && state.cancelError && <p role="alert">取消下载失败：{state.cancelError}</p>}
     {state.status === 'download-error' && <p role="alert">下载更新失败：{state.error}</p>}
     {state.status === 'downloaded' && <p role="status">安装包已通过 SHA-256 校验。确认后将自动打开安装程序，若 Afterglow 正在运行，将先自动关闭，安装完成后自动重新打开 Afterglow。</p>}
     {state.status === 'install-error' && <p role="alert">打开安装程序失败：{state.error}</p>}
     {state.status === 'installing' && <p role="status">正在打开安装程序，安装时将自动关闭当前应用并在完成后重新打开…</p>}
-    {state.status !== 'installing' && <div className={close ? 'backup-actions justify-end' : 'backup-actions'}>
+    {state.status !== 'installing' && <div className="settings-actions">
       {!close && (!release || canDownload) && <Button variant="outline" disabled={state.status === 'checking'} onClick={check}>
-        {state.status === 'check-error' ? '重新检查' : '检查更新'}
+        <Icon name="refresh"/>{state.status === 'check-error' ? '重新检查' : '检查更新'}
       </Button>}
       {close && <Button variant="outline" data-autofocus onClick={close}>
         {ready ? '稍后安装' : state.status === 'downloading' ? '后台下载' : '稍后'}
@@ -204,8 +225,11 @@ export function UpdatePanel({update, close}: {update: AppUpdate; close?: () => v
   </div>;
 }
 
-const sections = ['布局设置','数据源管理','同步设置','系统设置'] as const;
+export const sections = ['布局设置','数据源管理','同步设置','系统设置'] as const;
 export type SettingsSection = typeof sections[number];
+const sectionIcons: Record<SettingsSection, IconName> = {
+  布局设置:'layout-grid-lg', 数据源管理:'archive', 同步设置:'cloud', 系统设置:'sliders',
+};
 const mobileLabels = {'布局设置':'布局', '数据源管理':'数据源', '系统设置':'系统与备份'};
 export function Settings({value, onChange, back, refresh, section, setSection, sync, update, operation, setOperation}: OperationProps & {
   value: Preferences; onChange: (next: Preferences) => void; back: () => void; refresh: () => Promise<void>;
@@ -253,15 +277,20 @@ export function Settings({value, onChange, back, refresh, section, setSection, s
     : feedback.notice && <p role="status">{feedback.notice}</p>;
   return <div className="desktop-settings">
     <div className="settings-sidebar">
-      <div className="settings-page-heading"><h1>设置</h1><button type="button" disabled={saving} aria-label="返回之前页面" onClick={back}><span aria-hidden="true">←</span> 返回</button></div>
+      <div className="settings-page-heading">
+        <h1>设置</h1>
+        <Button type="button" size="sm" variant="outline" disabled={saving} aria-label="返回之前页面" onClick={back}>
+          <Icon name="chevron-left"/>返回
+        </Button>
+      </div>
       <nav aria-label="设置分类">{sections.map(name => {
         if (isAndroid && name === '同步设置') return null;
-        return <button type="button" key={name} disabled={saving} autoFocus={section === name}
+        return <Button type="button" variant="ghost" key={name} disabled={saving} autoFocus={section === name}
           aria-current={section === name ? 'page' : undefined} aria-controls="settings-detail"
           onClick={() => {
             if (section === name) detail.current!.scrollTop = 0;
             else setSection(name);
-          }}>{isAndroid && name !== '同步设置' ? mobileLabels[name] : name}</button>;
+          }}><Icon name={sectionIcons[name]}/>{isAndroid && name !== '同步设置' ? mobileLabels[name] : name}</Button>;
       })}
       </nav>
     </div>
@@ -269,36 +298,61 @@ export function Settings({value, onChange, back, refresh, section, setSection, s
       if (!event.target.closest('dialog')) lastControl.current = event.target;
     }}><div className="settings-content">
     <h2 className={isAndroid ? 'sr-only' : undefined}>{section}</h2>
-    {section === '布局设置' ? <fieldset className="grid gap-3" disabled={saving}>
-      <legend>我的收藏布局</legend>
-      <div className="layout-options">{(Object.keys(layouts) as Layout[]).map(layout =>
-        <label key={layout} className="layout-choice">
-          <input type="radio" name="shelf-layout" value={layout} checked={value.layout === layout}
-            onChange={() => void save({layout})}/>
-          <span aria-hidden="true" className={`layout-preview preview-${layout}`}>
-            {Array.from({length: layout === 'compact' || layout === 'grid5' ? 3 : 2}, (_, index) => <i key={index}/>)}
-          </span><span>{layouts[layout]}</span>
-        </label>)}
-      </div>
+    {section === '布局设置' ? <GroupedSection title="我的收藏布局" headerAction={<span className="settings-hint">即改即存</span>}>
+      <GroupedCard role="group" aria-label="我的收藏布局">
+        {layoutChoices.map(([layout, icon, description]) =>
+          <GroupedRow key={layout} interactive className="p-0">
+            <label className="settings-choice">
+              <Icon name={icon} size={22}/>
+              <span className="grid flex-1 gap-0.5">
+                <span>{layouts[layout]}</span>
+                <span className="settings-hint" id={layout}>{description}</span>
+              </span>
+              <input type="radio" name="shelf-layout" value={layout} checked={value.layout === layout}
+                aria-label={layouts[layout]} aria-describedby={layout} disabled={saving} onChange={() => void save({layout})}/>
+            </label>
+          </GroupedRow>)}
+      </GroupedCard>
       {message}
-    </fieldset> : section === '数据源管理' ? <SourceManagement enabled={value.sourceEnabled} saving={saving} error={feedback.error} save={sourceEnabled => void save({sourceEnabled})}/> : section === '同步设置' ? <SyncPanel model={sync} timeZone={value.timeZone}/> : <fieldset disabled={saving} aria-label="系统设置">
-      <label className="time-zone-field">时区<select className={fieldStyle} value={value.timeZone}
-        onChange={event => void save({timeZone: event.target.value})}>
-        <option value="Asia/Shanghai">上海（Asia/Shanghai）</option>
-        <option value="UTC">协调世界时（UTC）</option>
-        <option value="Asia/Tokyo">东京（Asia/Tokyo）</option>
-      </select></label>
-      {!feedback.proxy && message}
+    </GroupedSection> : section === '数据源管理' ?
+      <SourceManagement enabled={value.sourceEnabled} saving={saving} error={feedback.error} save={sourceEnabled => void save({sourceEnabled})}/>
+    : section === '同步设置' ? <SyncPanel model={sync} timeZone={value.timeZone}/>
+    : <fieldset disabled={saving} aria-label="系统设置" className="settings-groups">
+      <GroupedSection title="日期与时间" headerAction={<span className="settings-hint">即改即存</span>}>
+        <GroupedCard>
+          <GroupedRow>
+            <label className="settings-field">时区
+              <Select value={value.timeZone} wrapperClassName="justify-self-end max-w-64"
+                onChange={event => void save({timeZone: event.target.value})}>
+                <option value="Asia/Shanghai">上海（Asia/Shanghai）</option>
+                <option value="UTC">协调世界时（UTC）</option>
+                <option value="Asia/Tokyo">东京（Asia/Tokyo）</option>
+              </Select>
+            </label>
+          </GroupedRow>
+        </GroupedCard>
+        {!feedback.proxy && message}
+      </GroupedSection>
       <BackupFiles refresh={refresh} timeZone={value.timeZone} operation={operation} setOperation={setOperation}/>
-      {!isAndroid && <section className="settings-block"><h3>应用更新</h3><UpdatePanel update={update}/></section>}
-      <ProxySettings key={JSON.stringify(value.proxy)} value={value.proxy} save={proxy => void save({proxy})}/>
-      {feedback.proxy && message}
+      {!isAndroid && <GroupedSection title="应用更新">
+        <GroupedCard>
+          <GroupedRow><UpdatePanel update={update}/></GroupedRow>
+        </GroupedCard>
+      </GroupedSection>}
+      <div className="grid gap-2">
+        <ProxySettings key={JSON.stringify(value.proxy)} value={value.proxy} save={proxy => void save({proxy})}/>
+        {feedback.proxy && message}
+      </div>
       {!isAndroid && <>
         <RestoreCollection refresh={refresh}/>
-        <details className="settings-block text-sm">
-          <summary>手动编辑本机设置</summary>
-          <p className="text-muted-foreground">在 Windows「文档」中编辑 <code>Afterglow\settings.json</code>。重启后读取修改，省略的项使用默认设置。</p>
-        </details>
+        <GroupedCard>
+          <GroupedRow>
+            <details>
+              <summary>手动编辑本机设置</summary>
+              <p className="settings-hint mt-2">在 Windows「文档」中编辑 <code>Afterglow\settings.json</code>。重启后读取修改，省略的项使用默认设置。</p>
+            </details>
+          </GroupedRow>
+        </GroupedCard>
       </>}
     </fieldset>}
     </div></div>

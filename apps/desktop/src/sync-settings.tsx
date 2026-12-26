@@ -2,13 +2,13 @@ import {useEffect, useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import type {SyncCommands, SyncResolution, SyncSettings, SyncSide, SyncSize, SyncStatus, SyncTarget, SyncWork} from '../src-tauri/src/sync/contract';
 import {Button} from './components/ui/button';
+import {GroupedCard, GroupedRow, GroupedSection} from './components/ui/grouped-card';
+import {Icon} from './components/ui/icon';
 import {Input} from './components/ui/input';
+import {SegmentedControl} from './components/ui/segmented-control';
+import {Select} from './components/ui/select';
 import {Dialog, revealDialogError} from './dialog';
-import {fieldStyle} from './collect';
 import {isAndroid} from './platform';
-
-const fieldLabel = 'grid gap-1.5 text-sm font-medium';
-const hint = 'text-sm text-muted-foreground';
 
 function command<Name extends keyof SyncCommands>(name: Name, args: SyncCommands[Name][0]) {
   return invoke<SyncCommands[Name][1]>(name, args);
@@ -16,6 +16,7 @@ function command<Name extends keyof SyncCommands>(name: Name, args: SyncCommands
 export const phases = {disabled:'同步已关闭', unconfigured:'未配置', ready:'已就绪', running:'同步中', preview:'等待确认', success:'同步成功', error:'同步失败'};
 const names = {git:'Git', webdav:'WebDAV', s3:'S3'};
 type Kind = keyof typeof names;
+const targets = (Object.keys(names) as Kind[]).map(value => ({value, label:names[value]}));
 const defaults: {[Key in Kind]: Extract<SyncTarget,{kind:Key}>} = {
   git:{kind:'git', url:'', branch:'main', path:'', username:'', authenticated:false},
   webdav:{kind:'webdav', url:'', path:'/afterglow', username:''},
@@ -111,16 +112,16 @@ export function MergePreview({status, busy, resolve, timeZone, backup = false}: 
     else resolve({action:'all',side});
   }
   function version(work: SyncWork | null, sharedTitle: boolean) {
-    if (!work) return <span className={hint}>此侧缺项</span>;
+    if (!work) return <span className="settings-hint">此侧缺项</span>;
     return <>
       <span className={sharedTitle ? 'sr-only' : undefined}>{work.title}</span>
-      <span className={hint}>{work.roundCount} 轮 · {work.eventCount} 条记录 · {date(work.latestEventMs,timeZone)}</span>
+      <span className="settings-hint tnum">{work.roundCount} 轮 · {work.eventCount} 条记录 · {date(work.latestEventMs,timeZone)}</span>
       {work.lastNote && <span className="whitespace-pre-wrap">{work.lastNote}</span>}
     </>;
   }
   const cancel = () => {if (!busy) resolve({action:'cancel'});};
   return <Dialog title={backup ? '确认导入' : '确认同步'} close={cancel}><fieldset disabled={busy} aria-busy={busy} className="merge-preview">
-    {status.message && <p>{status.message}</p>}
+    {status.message && <p className="tnum">{status.message}</p>}
     {status.conflicts.map(({key,local,remote}) => <fieldset key={key} className="merge-work">
       <legend>{local?.title || remote?.title}</legend>
       {(['local','remote'] as const).map(side => <label key={side}>
@@ -131,15 +132,18 @@ export function MergePreview({status, busy, resolve, timeZone, backup = false}: 
         </span>
       </label>)}
     </fieldset>)}
-    <p className={hint}>{backup ? '仅在本机的作品会保留。确认合并后，选用备份的作品会被替换，包括它的全部记录。' : '确认后会校验快照，再按所选版本更新收藏。取消会保持本地和远端原样。'}</p>
-    {status.conflicts.length > (backup ? 1 : 0) && <>
-      {!backup && <p className="text-sm font-medium">以下两项会直接提交全部冲突的选择。</p>}
-      <div className="merge-bulk">
+    <p className="settings-hint">{backup ? '仅在本机的作品会保留。确认合并后，选用备份的作品会被替换，包括它的全部记录。' : '确认后会校验快照，再按所选版本更新收藏。取消会保持本地和远端原样。'}</p>
+    {status.conflicts.length > (backup ? 1 : 0) && <div className="merge-bulk">
+      <p className={backup ? 'settings-hint' : 'merge-warning'}>
+        {!backup && <Icon name="alert-circle" size={16}/>}
+        {backup ? '批量选择后仍可逐项调整，点击「确认合并」后才会导入。' : '以下两项会直接提交全部冲突的选择。'}
+      </p>
+      <div className="settings-actions">
         <Button variant="outline" onClick={() => chooseAll('local')}>全部保留本地</Button>
         <Button variant="outline" onClick={() => chooseAll('remote')}>全部采用{incoming}</Button>
       </div>
-    </>}
-    <div className="merge-actions">
+    </div>}
+    <div className="settings-actions merge-actions">
       <span role="status">{busy ? (backup ? '正在处理备份…' : '正在同步…') : remaining > 0 && `还有 ${remaining} 部待选`}</span>
       <Button variant="ghost" onClick={cancel}>取消</Button>
       <Button disabled={remaining !== 0} onClick={() => resolve({action:'select',choices})}>确认合并</Button>
@@ -205,12 +209,12 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
   }
   function field(key: string, label: string, required = false) {
     const hasError = !!error && invalid === key;
-    return <div>
-      <label className={fieldLabel}>{label}<Input name={key} spellCheck={false} autoComplete="off"
+    return <GroupedRow className="flex-col gap-1.5">
+      <label className="settings-field">{label}<Input name={key} spellCheck={false} autoComplete="off"
         value={Reflect.get(target,key)} required={required} aria-invalid={hasError}
         aria-describedby={hasError ? 'sync-error':undefined} onChange={event => edit({[key]:event.target.value})}/></label>
       {hasError && <p role="alert" id="sync-error">{error}</p>}
-    </div>;
+    </GroupedRow>;
   }
   async function submit(test: boolean, form: HTMLFormElement) {
     const invalid = invalidField(target);
@@ -231,39 +235,130 @@ function SyncForm({model,saved,state,timeZone}: {model:Model; saved:SyncSettings
       }
     } catch (reason) {setError(`${test ? '连接测试' : '保存配置'}失败：${String(reason)}`);} finally {setTesting(false);}
   }
-  return <div className="sync-settings"><section className="sync-overview">
-    <label><input type="checkbox" role="switch" checked={enabled} disabled={locked} onChange={event => {setEnabled(event.target.checked); setNotice('');}}/>启用同步</label>
-    <Button disabled={locked || dirty || !size || overLimit || !saved.enabled || !saved.target || state.phase === 'preview'} onClick={() => void model.synchronize()}>{phase === 'running' ? '同步中…' : state.phase === 'error' ? '重试同步' : '立即同步'}</Button>
-    <p><strong>{phases[phase]}</strong> · {summary(saved.target)}</p>
-    <p className={hint}>最近成功：{state.lastSuccessMs === null ? '尚未同步' : date(state.lastSuccessMs,timeZone)}</p>
-    {state.phase === 'success' && state.message && <p role="status">{state.message}</p>}
-    {state.phase === 'error' && <p role="alert">{state.message || '同步未完成，请重试'}</p>}
-    {size ? <><p>记录清单 {bytes(size.recordBytes)} · 图片原件 {bytes(size.assetBytes)}（{size.assetCount} 个，最大 {bytes(size.largestAssetBytes)}）</p>
-      <p className={hint}>图片按内容哈希复用，记录清单和单张图片各限 {bytes(size.limitBytes)}，图片合计限 {bytes(size.totalAssetLimitBytes)}。</p>
-      {overLimit && <p role="alert">{size.recordBytes > size.limitBytes ? '记录清单' : size.largestAssetBytes > size.limitBytes ? '单张图片' : '图片原件合计'}已超过同步上限。请先导出备份，再检查个人库。</p>}</> : sizeError ? <p role="alert">同步大小读取失败：{sizeError} <Button onClick={() => retrySize(previous => previous+1)}>重新计算</Button></p> : <p role="status">正在计算本机同步大小…</p>}
-    {dirty && <p className={hint}>保存配置后才能同步。</p>}</section>
-    <form className="settings-block" onSubmit={event => {
+  return <div className="settings-groups">
+    <GroupedSection>
+      <GroupedCard>
+        <GroupedRow interactive className="p-0">
+          <label className="settings-choice">启用同步
+            <input className="settings-switch" type="checkbox" role="switch" checked={enabled} disabled={locked}
+              onChange={event => {setEnabled(event.target.checked); setNotice('');}}/>
+          </label>
+        </GroupedRow>
+        <GroupedRow className="flex-wrap" leading={<Icon name="cloud"/>}
+          label={<><strong>{phases[phase]}</strong> · {summary(saved.target)}</>}
+          description={<span className="tnum">最近成功：{state.lastSuccessMs === null ? '尚未同步' : date(state.lastSuccessMs,timeZone)}</span>}
+          trailing={<Button variant={dirty ? 'secondary' : 'default'}
+            disabled={locked || dirty || !size || overLimit || !saved.enabled || !saved.target || state.phase === 'preview'}
+            onClick={() => void model.synchronize()}>
+            {phase === 'running' ? '同步中…' : state.phase === 'error' ? '重试同步' : '立即同步'}
+          </Button>}>
+          {dirty && <p className="settings-hint">保存配置后才能同步。</p>}
+        </GroupedRow>
+        {size ? <GroupedRow className="tnum"
+          label={`记录清单 ${bytes(size.recordBytes)} · 图片原件 ${bytes(size.assetBytes)}（${size.assetCount} 个，最大 ${bytes(size.largestAssetBytes)}）`}
+          description={`图片按内容哈希复用，记录清单和单张图片各限 ${bytes(size.limitBytes)}，图片合计限 ${bytes(size.totalAssetLimitBytes)}。`}>
+          {overLimit && <p role="alert">{size.recordBytes > size.limitBytes ? '记录清单' : size.largestAssetBytes > size.limitBytes ? '单张图片' : '图片原件合计'}已超过同步上限。请先导出备份，再检查个人库。</p>}
+        </GroupedRow> : <GroupedRow>
+          {sizeError ? <p role="alert">同步大小读取失败：{sizeError} <Button onClick={() => retrySize(previous => previous+1)}>重新计算</Button></p>
+            : <p role="status">正在计算本机同步大小…</p>}
+        </GroupedRow>}
+      </GroupedCard>
+      {state.phase === 'success' && state.message && <p role="status">{state.message}</p>}
+      {state.phase === 'error' && <p role="alert">{state.message || '同步未完成，请重试'}</p>}
+    </GroupedSection>
+    <form onSubmit={event => {
       event.preventDefault();
       const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
       void submit(submitter?.value === 'test', event.currentTarget);
     }}>
-    <fieldset className="grid gap-4" disabled={locked}><legend>连接配置</legend>
-      <div className="sync-targets">{(Object.keys(names) as Kind[]).map(option =>
-        <Button type="button" key={option} aria-pressed={kind === option} variant={kind === option ? 'secondary':'ghost'}
-          onClick={() => {setKind(option); setVisible(false); setNotice(''); setError(''); setInvalid('');}}>{names[option]}</Button>)}</div>
-    {target.kind === 'git' && <>{field('url','仓库地址',true)}{field('branch','分支名称',true)}{field('path','仓库文件夹')}
-      <label className={fieldLabel}>认证方式<select className={fieldStyle} value={target.authenticated ? 'https':'none'} onChange={event => edit({authenticated:event.target.value === 'https',username:''})}><option value="none">无认证</option><option value="https">HTTPS 令牌 / 密码</option></select></label>
-      {target.authenticated && field('username','用户名')}<p className={hint}>支持 GitHub 和其他 Git 仓库，会同步记录清单与图片原件。连接测试验证远端读取，推送权限在同步时验证。</p></>}
-    {target.kind === 'webdav' && <>{field('url','服务地址',true)}{field('path','远端路径')}{field('username','用户名')}<p className={hint}>有账号时建议使用应用专用密码。</p></>}
-    {target.kind === 's3' && <>{field('endpoint','服务端点',true)}{field('region','区域',true)}{field('bucket','存储桶',true)}{field('prefix','对象前缀')}{field('accessKeyId','Access Key ID',true)}<label><input type="checkbox" checked={target.pathStyle} onChange={event => edit({pathStyle:event.target.checked})}/> 路径风格访问（Path Style）</label></>}
-    {needsSecret && <><label className={fieldLabel}>{kind === 's3' ? 'Secret Access Key' : target.kind === 'git' && /(^|\.)github\.com$/i.test(target.url) ? 'GitHub 令牌' : '令牌 / 密码'}<Input autoComplete="new-password" spellCheck={false} type={visible ? 'text':'password'} required={!reusable} placeholder={reusable ? '已保存凭据（留空保持不变）' : '输入新凭据'} value={secret} onChange={event => {setSecrets({...secrets,[kind]:event.target.value}); setNotice('');}}/></label>
-      <Button className="justify-self-start" type="button" variant="ghost" aria-pressed={visible} disabled={!secret} onClick={() => setVisible(!visible)}>{visible ? '隐藏':'显示'}新凭据</Button>{saved.hasSecret && !same && <p className={hint}>目标已变更，请重新输入凭据。</p>}</>}
-    <label className="flex items-center gap-2"><input type="checkbox" checked={encrypted} onChange={event => {setEncrypted(event.target.checked); setNotice('');}}/> 使用数据加密</label>
-    {encrypted && <><label className={fieldLabel}>数据加密口令<Input autoComplete="new-password" spellCheck={false} type={encryptionVisible ? 'text':'password'} required={!reusableEncryption} placeholder={reusableEncryption ? '已保存口令（留空保持不变）' : '输入加密口令'} value={encryptionPassphrase} onChange={event => {setEncryptionPassphrase(event.target.value); setNotice('');}}/></label>
-      <Button className="justify-self-start" type="button" variant="ghost" aria-pressed={encryptionVisible} disabled={!encryptionPassphrase} onClick={() => setEncryptionVisible(!encryptionVisible)}>{encryptionVisible ? '隐藏':'显示'}加密口令</Button>{saved.encrypted && !same && <p className={hint}>目标已变更，请重新输入数据加密口令。</p>}
-      <p className={hint}>口令只保存在本机凭据库，远端只能看到加密后的记录和图片。忘记口令后无法读取已加密的同步数据。</p></>}
-    <p className="text-sm text-muted-foreground">同步会合并本机和远端改动，冲突时要求确认。网络请求使用「系统设置 → 网络代理」。请将凭据填入专用字段。</p>
-    <div className="flex flex-wrap gap-2"><Button variant="outline" value="test">{testing ? '正在测试连接…':'测试连接'}</Button><Button disabled={!dirty} value="save">{model.saving ? '正在保存…' : '保存配置'}</Button></div></fieldset></form>
+      <fieldset className="settings-groups" disabled={locked} aria-label="连接配置">
+        <GroupedSection title="连接配置" headerAction={<span className="settings-hint">保存后生效</span>}
+          footer={kind === 'git' ? '支持 GitHub 和其他 Git 仓库，会同步记录清单与图片原件。连接测试验证远端读取，推送权限在同步时验证。'
+            : kind === 'webdav' ? '有账号时建议使用应用专用密码。' : undefined}>
+          <GroupedCard>
+            <GroupedRow>
+              <SegmentedControl ariaLabel="同步目标" className="w-full" itemClassName="px-1" options={targets} value={kind}
+                disabled={locked} onValueChange={option => {
+                  setKind(option); setVisible(false); setNotice(''); setError(''); setInvalid('');
+                }}/>
+            </GroupedRow>
+            {target.kind === 'git' && <>
+              {field('url','仓库地址',true)}
+              {field('branch','分支名称',true)}
+              {field('path','仓库文件夹')}
+              <GroupedRow>
+                <label className="settings-field">认证方式
+                  <Select value={target.authenticated ? 'https':'none'}
+                    onChange={event => edit({authenticated:event.target.value === 'https',username:''})}>
+                    <option value="none">无认证</option>
+                    <option value="https">HTTPS 令牌 / 密码</option>
+                  </Select>
+                </label>
+              </GroupedRow>
+              {target.authenticated && field('username','用户名')}
+            </>}
+            {target.kind === 'webdav' && <>
+              {field('url','服务地址',true)}
+              {field('path','远端路径')}
+              {field('username','用户名')}
+            </>}
+            {target.kind === 's3' && <>
+              {field('endpoint','服务端点',true)}
+              {field('region','区域',true)}
+              {field('bucket','存储桶',true)}
+              {field('prefix','对象前缀')}
+              {field('accessKeyId','Access Key ID',true)}
+              <GroupedRow interactive className="p-0">
+                <label className="settings-choice">路径风格访问（Path Style）
+                  <input className="settings-switch" type="checkbox" checked={target.pathStyle} onChange={event => edit({pathStyle:event.target.checked})}/>
+                </label>
+              </GroupedRow>
+            </>}
+            {needsSecret && <GroupedRow className="flex-col items-stretch gap-1.5">
+              <div className="settings-field">
+                <label htmlFor="sync-secret">{kind === 's3' ? 'Secret Access Key' : target.kind === 'git' && /(^|\.)github\.com$/i.test(target.url) ? 'GitHub 令牌' : '令牌 / 密码'}</label>
+                <div className="secret-field">
+                  <Input id="sync-secret" autoComplete="new-password" spellCheck={false} type={visible ? 'text':'password'}
+                    required={!reusable} placeholder={reusable ? '已保存凭据（留空保持不变）' : '输入新凭据'} value={secret}
+                    onChange={event => {setSecrets({...secrets,[kind]:event.target.value}); setNotice('');}}/>
+                  <Button type="button" size="sm" variant="ghost" aria-pressed={visible} disabled={!secret}
+                    onClick={() => setVisible(!visible)}>{visible ? '隐藏':'显示'}新凭据</Button>
+                </div>
+              </div>
+              {saved.hasSecret && !same && <p className="settings-hint">目标已变更，请重新输入凭据。</p>}
+            </GroupedRow>}
+          </GroupedCard>
+        </GroupedSection>
+        <GroupedSection footer="同步会合并本机和远端改动，冲突时要求确认。网络请求使用「系统设置 → 网络代理」。请将凭据填入专用字段。">
+          <GroupedCard>
+            <GroupedRow interactive className="p-0">
+              <label className="settings-choice">使用数据加密
+                <input className="settings-switch" type="checkbox" checked={encrypted}
+                  onChange={event => {setEncrypted(event.target.checked); setNotice('');}}/>
+              </label>
+            </GroupedRow>
+            {encrypted && <GroupedRow className="flex-col items-stretch gap-2">
+              <div className="settings-field">
+                <label htmlFor="sync-passphrase">数据加密口令</label>
+                <div className="secret-field">
+                  <Input id="sync-passphrase" autoComplete="new-password" spellCheck={false} type={encryptionVisible ? 'text':'password'}
+                    required={!reusableEncryption} placeholder={reusableEncryption ? '已保存口令（留空保持不变）' : '输入加密口令'}
+                    value={encryptionPassphrase} onChange={event => {setEncryptionPassphrase(event.target.value); setNotice('');}}/>
+                  <Button type="button" size="sm" variant="ghost" aria-pressed={encryptionVisible} disabled={!encryptionPassphrase}
+                    onClick={() => setEncryptionVisible(!encryptionVisible)}>{encryptionVisible ? '隐藏':'显示'}加密口令</Button>
+                </div>
+              </div>
+              {saved.encrypted && !same && <p className="settings-hint">目标已变更，请重新输入数据加密口令。</p>}
+              <p className="settings-hint">口令只保存在本机凭据库，远端只能看到加密后的记录和图片。忘记口令后无法读取已加密的同步数据。</p>
+            </GroupedRow>}
+          </GroupedCard>
+        </GroupedSection>
+        <div className="settings-actions">
+          <Button variant="outline" value="test">{testing ? '正在测试连接…':'测试连接'}</Button>
+          <Button disabled={!dirty} value="save">{model.saving ? '正在保存…' : '保存配置'}</Button>
+        </div>
+      </fieldset>
+    </form>
     {notice && <p role="status">{notice}</p>}{error && !invalid && <p role="alert" ref={revealDialogError}>{error}</p>}
     {model.saveError && <p role="alert" ref={revealDialogError}>{model.saveError}</p>}
     {state.phase === 'preview' && state.preview && <MergePreview key={state.preview} status={state} busy={model.busy} resolve={model.synchronize} timeZone={timeZone}/>}

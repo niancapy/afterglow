@@ -2,15 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { Button } from './components/ui/button';
+import { Icon } from './components/ui/icon';
 import { Input } from './components/ui/input';
 import { Dialog } from './dialog';
 
 type StoredStatus = 'missing' | 'configured' | 'corrupt';
 type Status = StoredStatus | 'loading' | 'unknown';
-
-function Gear() {
-  return <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="m10 3-.6 2.4-2 .9-2.3-.8-2 3.4L5 10.6v2.8l-1.9 1.7 2 3.4 2.3-.8 2 .9.6 2.4h4l.6-2.4 2-.9 2.3.8 2-3.4-1.9-1.7v-2.8l1.9-1.7-2-3.4-2.3.8-2-.9L14 3z"/><circle cx="12" cy="12" r="3"/></svg>;
-}
 
 export function CredentialHeading({pluginId, name, actions, disabled}: {pluginId:string; name:string; actions:HTMLDivElement|null; disabled:boolean}) {
   const gear = useRef<HTMLButtonElement>(null);
@@ -47,6 +44,7 @@ export function CredentialHeading({pluginId, name, actions, disabled}: {pluginId
     setConfirmClear(false); setOpen(false); setClientId(''); setClientSecret(''); setError(''); setFeedback('');
   }
   const canEdit = status !== 'loading' && status !== 'unknown';
+  const needsSetup = status === 'missing' || status === 'corrupt';
   const hasEntry = status === 'configured' || status === 'corrupt';
   async function update(clear: boolean) {
     if (busy || !canEdit || (clear && !hasEntry)) return;
@@ -64,18 +62,21 @@ export function CredentialHeading({pluginId, name, actions, disabled}: {pluginId
   }
   const statusText = {loading:'正在读取凭据状态…', unknown:'凭据状态未知', missing:'未配置 Twitch 凭据', corrupt:'Twitch 凭据已损坏，无法使用', configured:'已配置 · 原凭据已隐藏'}[status];
   return <>
-    {actions && (status === 'missing' || status === 'corrupt') && createPortal(<Button variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}><Gear/>{name} · {statusText} · 配置</Button>, actions)}
+    {actions && needsSetup && createPortal(
+      <Button variant="outline" disabled={disabled} onClick={() => setOpen(true)}>
+        <Icon name="alert-circle" className="credential-warning"/>{name} · {statusText} · 配置
+      </Button>, actions)}
     <div className="credential-row">
-      <span role="status" className={`text-sm ${status === 'missing' || status === 'corrupt' ? 'text-destructive' : 'text-muted-foreground'}`}>{status === 'configured' ? 'Twitch 凭据已配置' : statusText}</span>
-      <Button ref={gear} size="sm" variant="outline" disabled={disabled} aria-label={`${name} 配置凭据`} onClick={() => setOpen(true)}><Gear/>配置凭据</Button>
+      <span role="status" className={needsSetup ? 'credential-warning' : 'settings-hint'}>{status === 'configured' ? 'Twitch 凭据已配置' : statusText}</span>
+      <Button ref={gear} size="sm" variant="outline" disabled={disabled} aria-label={`${name} 配置凭据`} onClick={() => setOpen(true)}><Icon name="settings"/>配置凭据</Button>
     </div>
     {open && <Dialog title={`${name} 配置`} close={close} fallbackFocus={gear}>
-      <p className="mb-3" role="status" ref={statusRef} tabIndex={-1}>{busy ? '正在更新凭据…' : statusText}</p>
+      <p className="mb-2 font-medium" role="status" ref={statusRef} tabIndex={-1}>{busy ? '正在更新凭据…' : statusText}</p>
       {error && <p role="alert">{error}</p>}
       {feedback && <p className="mb-3" role="status">{feedback}</p>}
       {status === 'unknown' && <p role="alert">未能读取 Windows 凭据状态。 <Button variant="outline" onClick={() => {statusRef.current?.focus(); setStatus('loading'); setAttempt(previous => previous + 1);}} disabled={busy}>重试读取</Button></p>}
-      <p className="text-sm">请填写同一个 Twitch 应用的 Client ID 和 Client Secret，供 {name} 查询游戏资料。</p>
-      <details className="my-3 text-sm">
+      <p className="settings-hint">请填写同一个 Twitch 应用的 Client ID 和 Client Secret，供 {name} 查询游戏资料。</p>
+      <details className="credential-help">
         <summary className="cursor-pointer font-medium">如何获取 Twitch 应用凭据？</summary>
         <p className="mt-2">已有应用？打开 dev.twitch.tv/console/apps，直接选择应用的 Manage，复制 Client ID。已有 Secret 可直接使用；需要生成时点 New Secret，确认后立即复制。生成新 Secret 会使旧 Secret 失效。</p>
         <p className="mt-3 font-medium">首次注册应用</p>
@@ -91,8 +92,10 @@ export function CredentialHeading({pluginId, name, actions, disabled}: {pluginId
         <legend>Twitch 应用凭据</legend>
         <label>Twitch Client ID<Input type="password" autoComplete="off" maxLength={256} value={clientId} onChange={e => setClientId(e.target.value)}/></label>
         <label>Twitch Client Secret<Input type="password" autoComplete="new-password" maxLength={256} value={clientSecret} onChange={e => setClientSecret(e.target.value)}/></label>
-        <div className="flex flex-wrap gap-2"><Button disabled={!clientId.trim() || !clientSecret.trim()} onClick={() => void update(false)}>{hasEntry ? '替换凭据' : '保存凭据'}</Button>
-          <Button ref={clearRef} variant="ghost" className="text-destructive" disabled={!hasEntry} onClick={() => setConfirmClear(true)}>清除凭据</Button></div>
+        <div className="settings-actions">
+          <Button ref={clearRef} variant="ghost" className="text-destructive mr-auto" disabled={!hasEntry} onClick={() => setConfirmClear(true)}>清除凭据</Button>
+          <Button disabled={!clientId.trim() || !clientSecret.trim()} onClick={() => void update(false)}>{hasEntry ? '替换凭据' : '保存凭据'}</Button>
+        </div>
       </fieldset>
       {confirmClear && <div role="group" aria-label="确认清除凭据" className="mt-3 grid gap-2">
         <p>清除后，需要重新填写 Twitch 凭据才能使用 {name}。</p>
