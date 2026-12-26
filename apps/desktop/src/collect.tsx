@@ -76,24 +76,28 @@ export function CollectForm({ initial, initialTitle, saved, cancel }: {
             <Input data-autofocus data-draft="手动收藏" ref={title} defaultValue={initialTitle} required placeholder="输入作品名称"/>
           </label>
         </GroupedRow>
-        <GroupedRow>
-          <label>类别
-            <Select value={category} onChange={event => setCategory(event.target.value as Category)}>
-              {Object.entries(categories).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-            </Select>
-          </label>
-          <label>状态
-            <Select value={state} onChange={event => setState(event.target.value)}>
-              {['wanted', 'active', 'completed'].map((value, index) => <option key={value} value={value}>{categoryTerms[category].states[index]}</option>)}
-            </Select>
-          </label>
-        </GroupedRow>
+        <div className="collect-pair-grid">
+          <GroupedRow>
+            <label>类别
+              <Select value={category} onChange={event => setCategory(event.target.value as Category)}>
+                {Object.entries(categories).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+              </Select>
+            </label>
+          </GroupedRow>
+          <GroupedRow>
+            <label>状态
+              <Select value={state} onChange={event => setState(event.target.value)}>
+                {['wanted', 'active', 'completed'].map((value, index) => <option key={value} value={value}>{categoryTerms[category].states[index]}</option>)}
+              </Select>
+            </label>
+          </GroupedRow>
+        </div>
       </GroupedCard>
       {state !== 'wanted' && <GroupedCard>
         <TimeField name="start" label="开始时间"/>
         {state === 'completed' && <TimeField name="finish" label="完成时间"/>}
       </GroupedCard>}
-      {error && <p role="alert" ref={revealDialogError} className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" ref={revealDialogError} className="text-[length:var(--text-footnote)] text-destructive">{error}</p>}
       <div className="dialog-actions flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={isAndroid ? cancelEditor : cancel}>取消</Button>
         <Button>保存收藏</Button>

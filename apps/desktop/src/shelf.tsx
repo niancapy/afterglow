@@ -7,14 +7,27 @@ import { categories, categoryTerms, type Category } from './collect';
 import { Cover } from './cover';
 import { passLabel, workMenu, type OpenWork, type CompletedPass, type Row } from './work-dialog';
 import { quantity } from './quantity';
-import type { Layout } from './settings';
+import type { Layout, ShelfDensity, ShelfSort } from './settings-types';
 import { isAndroid } from './platform';
 import './shelf.css';
 
 export type ShelfView = { filter: string; keyword: string };
 
-const ShelfCard = memo(function ShelfCard({ row, pass, layout, openWork }: {
-  row: Row; pass?: CompletedPass; layout: Layout; openWork: OpenWork;
+const titleCollator = new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: 'base' });
+
+function compareRows(left: Row, right: Row, sort: ShelfSort): number {
+  if (sort === 'titleAsc') {
+    return titleCollator.compare(left.title, right.title);
+  }
+  if (sort === 'updatedDesc') {
+    return (right.latest_note_at_ms ?? 0) - (left.latest_note_at_ms ?? 0)
+      || (right.round_id ?? 0) - (left.round_id ?? 0);
+  }
+  return 0;
+}
+
+const ShelfCard = memo(function ShelfCard({ row, pass, layout, openWork, showVersionHint, showNotePreview }: {
+  row: Row; pass?: CompletedPass; layout: Layout; openWork: OpenWork; showVersionHint: boolean; showNotePreview: boolean;
 }) {
   const setMenu = useContext(MenuActions);
   const number = pass?.pass_number ?? row.pass_number;
@@ -30,21 +43,35 @@ const ShelfCard = memo(function ShelfCard({ row, pass, layout, openWork }: {
         <span className="shelf-caption">
           <strong>{row.title}</strong>
           {number != null && (number > 1 || pass) && <span className="pass-label">{passLabel(number)}</span>}
-          {row.version_hint && <span className="shelf-version" title={row.version_hint}>{row.version_hint}</span>}
+          {showVersionHint && row.version_hint && <span className="shelf-version" title={row.version_hint}>{row.version_hint}</span>}
           {!pass && row.unit && (
             <span className="shelf-position tnum">
               累计 {quantity(row.position_scaled)}{row.target_scaled && ` / ${quantity(row.target_scaled)}`} {row.unit}
               {row.target_scaled && <progress aria-hidden="true" value={row.position_scaled} max={Number(row.target_scaled)} />}
             </span>
           )}
-          {!pass && layout !== 'compact' && row.latest_note && <span className="shelf-note">{row.latest_note}</span>}
+          {showNotePreview && !pass && layout !== 'compact' && row.latest_note && <span className="shelf-note">{row.latest_note}</span>}
         </span>
       </button>
     </li>
   );
 });
 
-export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emptyActions, view, updateView, searchElsewhere, onClearSearch }: {
+export const Shelf = memo(function Shelf({
+  rows,
+  category,
+  layout,
+  openWork,
+  emptyActions,
+  view,
+  updateView,
+  searchElsewhere,
+  onClearSearch,
+  density = 'comfortable',
+  showVersionHint = true,
+  showNotePreview = true,
+  sort = 'createdDesc',
+}: {
   emptyActions: ReactNode;
   view: ShelfView;
   updateView: (view: ShelfView) => void;
@@ -54,6 +81,10 @@ export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emp
   category: Category;
   layout: Layout;
   openWork: OpenWork;
+  density?: ShelfDensity;
+  showVersionHint?: boolean;
+  showNotePreview?: boolean;
+  sort?: ShelfSort;
 }) {
   const { filter, keyword } = view;
   const input = useRef<HTMLInputElement>(null);
@@ -108,6 +139,13 @@ export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emp
     if (!months.has(month)) months.set(month, []);
     months.get(month)!.push(entry);
   }
+  if (sort !== 'createdDesc') {
+    for (const entries of months.values()) {
+      entries.sort((left, right) => compareRows(left.row, right.row, sort)
+        || (right.pass.day ?? '').localeCompare(left.pass.day ?? '')
+        || right.pass.round_id - left.pass.round_id);
+    }
+  }
 
   const visibleIds = new Set<number>();
   const sections = ['wanted', 'open', 'completed', 'stopped']
@@ -123,7 +161,7 @@ export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emp
                 <h3 className="tnum">{month ? `${month.slice(0, 4)} 年 ${Number(month.slice(5))} 月` : '日期未知'}</h3>
                 <ul className={`shelf-works shelf-${layout}`}>
                   {entries.map(({ row, pass }) => (
-                    <ShelfCard key={pass.round_id} row={row} pass={pass} layout={layout} openWork={openWork} />
+                    <ShelfCard key={pass.round_id} row={row} pass={pass} layout={layout} openWork={openWork} showVersionHint={showVersionHint} showNotePreview={showNotePreview} />
                   ))}
                 </ul>
               </div>
@@ -132,13 +170,14 @@ export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emp
         );
       }
       const group = works.filter(row => row.outcome === key);
+      if (sort !== 'createdDesc') group.sort((left, right) => compareRows(left, right, sort));
       group.forEach(row => visibleIds.add(row.work_id));
       return group.length > 0 && (
         <section key={key} className="shelf-section" aria-label={labels[key]}>
           <h2>{labels[key]}</h2>
           <ul className={`shelf-works shelf-${layout}`}>
             {group.map(row => (
-              <ShelfCard key={row.work_id} row={row} layout={layout} openWork={openWork} />
+              <ShelfCard key={row.work_id} row={row} layout={layout} openWork={openWork} showVersionHint={showVersionHint} showNotePreview={showNotePreview} />
             ))}
           </ul>
         </section>
@@ -151,7 +190,7 @@ export const Shelf = memo(function Shelf({ rows, category, layout, openWork, emp
   }
 
   return (
-    <div className="collection-shelf">
+    <div className="collection-shelf" data-density={density}>
       <div className="shelf-filters">
         <div role="group" aria-label="收藏状态" className="status-tabs">
           {filters.map(([key, label, count]) => (

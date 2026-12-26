@@ -108,7 +108,7 @@ export function Search({category: initial, initialKeyword, preferences, manual, 
       setSingleSourceQuery(!!focused);
       setBatch(count => count + 1);
     }}>
-      <Select aria-label="搜索类别" wrapperClassName="w-auto" value={category} onChange={event => {
+      <Select aria-label="搜索类别" size="sm" wrapperClassName="search-category-select w-auto" value={category} onChange={event => {
         setBatch(0);
         setSourceId(null);
         setCategory(event.target.value as Category);
@@ -118,14 +118,14 @@ export function Search({category: initial, initialKeyword, preferences, manual, 
       <div className="search-query">
         <Input ref={searchInput} aria-label="作品关键词" placeholder="输入作品名称" enterKeyHint="search"
           autoFocus={!isAndroid} maxLength={200} required value={keyword} onChange={event => setKeyword(event.target.value)}/>
-        {keyword && <Button type="button" size="icon-sm" variant="ghost" aria-label="清空关键词"
-          onClick={() => {setKeyword(''); searchInput.current?.focus();}}><Icon name="close"/></Button>}
+        {keyword && <Button type="button" size="icon-xs" variant="ghost" className="search-clear" aria-label="清空关键词"
+          onClick={() => {setKeyword(''); searchInput.current?.focus();}}><Icon name="close" size={14} strokeWidth={2}/></Button>}
       </div>
-      <Button disabled={!canSearch} aria-label={searchLabel}><Icon name="search"/><span>{searchLabel}</span></Button>
+      <Button size="sm" className="search-submit" disabled={!canSearch} aria-label={searchLabel}><Icon name="search" size={15}/><span>{searchLabel}</span></Button>
     </form>
     <div className="search-options">
-      {focused && <Button ref={back} variant="ghost" size="sm" onClick={leaveSource}>
-        <Icon name="chevron-left"/>返回全部来源
+      {focused && <Button ref={back} className="search-back-btn" variant="ghost" size="sm" onClick={leaveSource}>
+        <Icon name="chevron-left" size={16}/>返回全部来源
       </Button>}
       {!batch && enabled && enabled.length > 0 && <details key={category}>
         <summary>已启用 {enabled.length} 个{categories[category]}数据源<Icon name="chevron-down" size={14}/></summary>
@@ -138,7 +138,7 @@ export function Search({category: initial, initialKeyword, preferences, manual, 
           disabled={pending > 0 && !submitted} onClick={() => {
             setKeyword(''); setSubmitted(''); setSingleSourceQuery(false); setBatch(count => count + 1);
           }}><Icon name="game"/>发现游戏</Button>}
-        <Button size="sm" variant="ghost" onClick={() => manual(category, keyword.trim())}><Icon name="plus"/>手动收藏</Button>
+        <Button size="sm" variant="ghost" className="search-manual-btn" onClick={() => manual(category, keyword.trim())}><Icon name="plus" className="search-manual-icon"/>手动收藏</Button>
       </div>
     </div>
     {batch > 0 && enabled?.filter(source => (submitted || source.discover) && (!singleSourceQuery || !focused || source.id === focused.id)).map(source =>
