@@ -12,6 +12,7 @@ async function openAndroid(page, origin) {
           window.rejectSave = () => reject('模拟保存失败');
         });
         case 'list_library': return {rows:work ? [work] : [],issues:[]};
+        case 'export_backup': return 3;
         case 'preview_backup': {
           const conflicts = ['月亮', '海边'].map(title => {
             const local = {title:title+'A'.repeat(80),roundCount:1,eventCount:3,latestEventMs:null,lastNote:null};
@@ -175,16 +176,25 @@ export async function checkAndroidBackup(page, origin) {
   await openAndroid(page, origin);
   const button = name => page.getByRole('button',{name,exact:true});
   await button('设置').tap();
-  await button('系统与备份').tap();
-  assert.equal(await page.getByText('同步设置').count(),0);
-  assert.equal(await page.getByLabel('备份文件夹路径').count(),0);
+  const row = name => page.locator('.settings-hub-groups').getByRole('button',{name});
+  await row('通用与外观').waitFor();
+  assert.equal(await row('云同步设置').count(),0);
+  await row('通用与外观').tap();
+  await page.getByRole('group',{name:'外观主题'}).waitFor();
+  await button('设置').tap();
+  await row('网络与代理').tap();
   await page.getByLabel('不使用代理').check();
   await button('保存代理设置').tap();
   await back(page);
-  for (const name of ['收藏','布局','返回之前页面']) assert.ok(await button(name).isDisabled());
+  for (const name of ['收藏','搜索','个人统计','设置','返回设置']) assert.ok(await button(name).isDisabled());
   await page.evaluate(() => window.rejectSave());
   await page.getByRole('alert').filter({hasText:'模拟保存失败'}).waitFor();
   assert.ok(await page.getByLabel('不使用代理').isChecked());
+  await button('返回设置').tap();
+  await row('导入导出').tap();
+  assert.equal(await page.getByLabel('备份文件夹路径').count(),0);
+  await button('导出备份').tap();
+  await page.getByText('已导出 3 部作品。').waitFor();
   await button('导入备份').tap();
   await page.getByRole('dialog',{name:'确认导入'}).waitFor();
   await checkLayout(page);
@@ -205,6 +215,8 @@ export async function checkAndroidBackup(page, origin) {
   });
   assert.equal(await page.evaluate(() => window.calls.filter(name => name === 'list_library').length),reads+1);
   await page.locator('.app-nav button:enabled').first().waitFor();
+  await back(page);
+  await row('导入导出').waitFor();
   await back(page);
   await button('手动收藏').waitFor();
   await checkAndroidRoot(page);

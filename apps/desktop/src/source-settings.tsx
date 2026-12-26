@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { categories, type Category } from './collect';
 import { Button } from './components/ui/button';
@@ -85,13 +85,6 @@ export function SourceManagement({
     return () => clearTimeout(timer);
   }, [confirmed]);
 
-  const handleCredentialChange = useCallback(
-    (pluginId: string) => (status: CredentialStatus) => {
-      onCredentialStatusChange?.(pluginId, status);
-    },
-    [onCredentialStatusChange]
-  );
-
   return (
     <div className="settings-groups">
       <div className="grid gap-2">
@@ -143,7 +136,7 @@ export function SourceManagement({
                     name={source.name}
                     actions={credentialActions}
                     disabled={saving}
-                    onStatusChange={handleCredentialChange(source.id)}
+                    onStatusChange={onCredentialStatusChange}
                   />
                 )}
               </ListRow>

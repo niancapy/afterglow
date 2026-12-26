@@ -20,7 +20,7 @@ export function CredentialHeading({
   name: string;
   actions: HTMLDivElement | null;
   disabled: boolean;
-  onStatusChange?: (status: CredentialStatus) => void;
+  onStatusChange?: (pluginId: string, status: CredentialStatus) => void;
 }) {
   const gear = useRef<HTMLButtonElement>(null);
   const [status, setStatus] = useState<CredentialStatus>('loading');
@@ -52,13 +52,13 @@ export function CredentialHeading({
       .then(value => {
         if (active) {
           setStatus(value);
-          onStatusChange?.(value);
+          onStatusChange?.(pluginId, value);
         }
       })
       .catch(() => {
         if (active) {
           setStatus('unknown');
-          onStatusChange?.('unknown');
+          onStatusChange?.(pluginId, 'unknown');
         }
       });
     return () => {

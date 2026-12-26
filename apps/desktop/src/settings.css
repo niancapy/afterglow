@@ -228,7 +228,7 @@
 
 /* 数据源管理开关（保留 checkbox 语义以兼容自动化断言） */
 @media (forced-colors: none) {
-  .settings-content input.settings-switch {
+  .settings-content input.settings-switch[type='checkbox'] {
     appearance: none;
     width: 2.375rem;
     height: 1.375rem;

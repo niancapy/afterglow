@@ -16,6 +16,355 @@ before(async () => {
 });
 after(async () => {await browser?.close(); await server?.close();});
 
+const android = {
+  userAgent:'Mozilla/5.0 (Linux; Android 15) Mobile', isMobile:true, hasTouch:true, viewport:{width:320,height:640},
+};
+
+function settingsRow(page,name) {
+  return page.locator('.settings-hub-groups').getByRole('button',{name});
+}
+
+async function leaveSettings(page) {
+  await page.getByRole('button',{name:'返回设置',exact:true}).click();
+  await page.getByRole('button',{name:'返回之前页面'}).click();
+}
+
+async function checkSettingsLayout(page) {
+  const overflow = await page.locator('html, .settings-workspace, .settings-hub, .settings-shell, .settings-switch, [data-slot="list-card"], dialog[open], .import-preview')
+    .evaluateAll(nodes => nodes.filter(el => el.scrollWidth > el.clientWidth)
+      .map(el => [el.className || el.tagName, el.scrollWidth, el.clientWidth]));
+  assert.deepEqual(overflow,[]);
+}
+
+async function openPreferences(page) {
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    const rows = ['Book B','Book A','游戏样本'].map((title,index) => ({
+      work_id:index+1,title,category:index === 2 ? 'game' : 'book',outcome:'wanted',
+      completions:[],position_scaled:'0',version_hint:'初版',latest_note:'读后感',
+    }));
+    const summary = {wanted:0,active:0,completed:0,completed_works:0,completed_rounds:0};
+    window.__TAURI_INTERNALS__ = {invoke:async (cmd,args) => {
+      const prefs = JSON.parse(localStorage.prefs ?? '{}');
+      switch (cmd) {
+        case 'read_settings': return prefs;
+        case 'save_settings':
+          Object.assign(prefs,args.value);
+          localStorage.prefs = JSON.stringify(prefs);
+          return prefs;
+        case 'list_library': return {rows,issues:[]};
+        case 'list_sources': return [];
+        case 'get_statistics': return {summary:{book:summary,screen:summary,game:summary},days:{}};
+        default: throw Error(cmd);
+      }
+    }};
+  });
+  await page.goto(origin);
+  await page.getByRole('button',{name:/Book B/}).waitFor();
+}
+
+for (const [platform,options] of [['桌面',{viewport:{width:1440,height:900}}],['Android',android]]) {
+  test(`${platform} · 设置目录与三态外观即时生效，重启保留并跟随系统配色`, async () => {
+    const page = await browser.newPage({...options,colorScheme:'dark'});
+    try {
+      await openPreferences(page);
+      const button = name => page.getByRole('button',{name,exact:true});
+      const open = async () => {
+        await button('设置').click();
+        await settingsRow(page,'通用与外观').waitFor();
+        const groups = page.locator('.settings-hub-groups');
+        assert.equal(await groups.getByRole('region').count(),4);
+        assert.equal(await groups.getByRole('button').count(),platform === '桌面' ? 9 : 8);
+        assert.equal(await page.locator('.settings-sidebar').count(),0);
+        await checkSettingsLayout(page);
+        await settingsRow(page,'通用与外观').click();
+        await checkSettingsLayout(page);
+      };
+      const colors = () => page.locator('.settings-workspace').evaluate(el => [
+        document.documentElement.dataset.theme ?? null,
+        getComputedStyle(el).backgroundColor,
+        getComputedStyle(el.querySelector('.settings-hub')).color,
+      ]);
+      const light = ['rgb(243, 240, 233)','rgb(30, 42, 58)'];
+      const dark = ['rgb(18, 17, 16)','rgb(242, 238, 230)'];
+      await open();
+      for (const [label,theme,palette] of [['浅色纸页','light',light],['深色灯影','dark',dark],['跟随系统',null,light]]) {
+        if (theme === 'dark') await page.emulateMedia({colorScheme:'light'});
+        await button(label).click();
+        await page.getByText('外观主题设置已保存').waitFor();
+        assert.deepEqual(await colors(),[theme,...palette]);
+        await page.reload();
+        await open();
+        assert.equal(await button(label).getAttribute('aria-pressed'),'true');
+        assert.deepEqual(await colors(),[theme,...palette]);
+      }
+      await page.emulateMedia({colorScheme:'dark'});
+      assert.deepEqual(await colors(),[null,...dark]);
+    } finally {await page.close();}
+  });
+}
+
+test('书架密度、版本、感想和排序随设置更新，侧栏保持展开且 Escape 分两次退出', async () => {
+  const page = await browser.newPage({viewport:{width:720,height:480}});
+  try {
+    await openPreferences(page);
+    const button = name => page.getByRole('button',{name,exact:true});
+    const cards = page.locator('.shelf-card');
+    const gap = () => cards.first().evaluate(el => parseFloat(getComputedStyle(el).rowGap));
+    const titles = () => cards.locator('strong').allTextContents();
+    const initialGap = await gap();
+    assert.deepEqual(await titles(),['Book B','Book A']);
+    assert.equal(await cards.locator('.shelf-version').count(),2);
+    assert.equal(await cards.locator('.shelf-note').count(),2);
+    await button('设置').click();
+    await settingsRow(page,'视图与书架').click();
+    assert.equal(await button('折叠侧边栏').getAttribute('aria-expanded'),'true');
+    await button('紧凑').click();
+    await page.getByRole('switch',{name:'显示版本副标题'}).uncheck();
+    await page.getByRole('switch',{name:'卡片预览最近感想'}).uncheck();
+    await page.getByRole('combobox',{name:'默认排序方式'}).selectOption('titleAsc');
+    await page.getByText('默认排序设置已保存').waitFor();
+    await page.keyboard.press('Escape');
+    await settingsRow(page,'视图与书架').waitFor();
+    assert.equal(await button('折叠侧边栏').getAttribute('aria-expanded'),'true');
+    await page.keyboard.press('Escape');
+    const checkShelf = async () => {
+      await cards.first().waitFor();
+      assert.equal(await page.locator('.collection-shelf').getAttribute('data-density'),'compact');
+      assert.ok(await gap() < initialGap);
+      assert.deepEqual(await titles(),['Book A','Book B']);
+      assert.equal(await cards.locator('.shelf-version, .shelf-note').count(),0);
+    };
+    await checkShelf();
+    await page.reload();
+    await checkShelf();
+    await button('设置').click();
+    await settingsRow(page,'通用与外观').click();
+    await page.getByLabel('默认启动分类').selectOption('game');
+    await page.getByText('默认启动分类设置已保存').waitFor();
+    await page.reload();
+    await page.getByRole('button',{name:/游戏样本/}).waitFor();
+    assert.deepEqual(await titles(),['游戏样本']);
+  } finally {await page.close();}
+});
+
+test('Android · 周日起始时闰月首列为日，星期与日期网格同步移位', async () => {
+  const page = await browser.newPage({...android,viewport:{width:400,height:650}});
+  try {
+    await page.clock.setFixedTime(new Date('2024-02-29T03:00:00Z'));
+    await openPreferences(page);
+    const button = name => page.getByRole('button',{name,exact:true});
+    const checkMonth = async (first,day) => {
+      await button('个人统计').tap();
+      await button('2024-02-29，0 次活动').waitFor();
+      assert.equal(await page.locator('.stats-cell').count(),29);
+      const header = page.locator('.weekday-label').first();
+      assert.equal(await header.innerText(),first);
+      const column = await header.boundingBox();
+      const cell = await button(day+'，0 次活动').boundingBox();
+      assert.ok(cell.width > 0 && cell.height > 0 && Math.abs(cell.x-column.x) < 1);
+    };
+    await checkMonth('一','2024-02-05');
+    await button('设置').tap();
+    await settingsRow(page,'记录与统计').tap();
+    assert.equal(await button('周一').getAttribute('aria-pressed'),'true');
+    await button('周日').tap();
+    await page.getByText('周起始日设置已保存').waitFor();
+    await checkMonth('日','2024-02-04');
+    await page.reload();
+    await checkMonth('日','2024-02-04');
+  } finally {await page.close();}
+});
+
+async function openImports(page) {
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.isTauri = true;
+    const rows = [];
+    const imported = {work_id:1,title:'新书',category:'book',outcome:'wanted',completions:[],position_scaled:'0'};
+    const callbacks = new Map();
+    let listener;
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener:(_,id) => callbacks.delete(id)};
+    window.__TAURI_INTERNALS__ = {
+      metadata:{currentWindow:{label:'main'}},
+      transformCallback(callback) {
+        const id = callbacks.size+1;
+        callbacks.set(id,callback);
+        return id;
+      },
+      async invoke(cmd,args) {
+        switch (cmd) {
+          case 'read_settings': return {layout:'grid5',timeZone:'Asia/Shanghai'};
+          case 'list_library': return {rows:[...rows],issues:[]};
+          case 'list_sources': return [];
+          case 'plugin:window|is_maximized': return false;
+          case 'check_app_update': return {status:'up-to-date',currentVersion:'0.4.4'};
+          case 'get_sync_settings': return {enabled:false,target:null,hasSecret:false,encrypted:false};
+          case 'get_sync_status': return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
+          case 'weread_key_status': return {status:'missing'};
+          case 'save_weread_key':
+            window.keySaved = args.apiKey === 'wrk-fixture';
+            return {status:'configured'};
+          case 'export_csv':
+            window.csvExport = args;
+            return {rows:4,warnings:[]};
+          case 'preview_csv':
+            return {
+              token:'csv-1',total:7,added:2,updated:1,identical:3,skipped:0,pending:1,warnings:[],
+              decisions:[{row:8,id:'row-8',title:'新书',reason:'标题相同，版本不同',defaultChoiceId:'skip',
+                choices:[{id:'skip',label:'跳过此行'},{id:'create',label:'作为新版加入'}]}],
+            };
+          case 'resolve_csv':
+            window.csvResolution = args;
+            rows.push(imported);
+            return {added:3,updated:1,skipped:3,status:'complete'};
+          case 'plugin:event|listen':
+            if (args.event !== 'afterglow-import-progress') throw Error(args.event);
+            listener = callbacks.get(args.handler);
+            return args.handler;
+          case 'plugin:event|unlisten':
+            window.unlistened = args.event;
+            return;
+          case 'preview_external_import': {
+            const {jobId,request} = args;
+            const source = request.kind;
+            window.jobId = jobId;
+            const partial = source === 'douban';
+            window.request = request;
+            window.progress = (seq,done) => listener({event:'afterglow-import-progress',payload:{
+              jobId,seq,source,phase:partial ? 'pages' : 'progress',done,total:100,received:1,unique:1,cancellable:true,
+            }});
+            return new Promise(resolve => {
+              window.finishPreview = () => resolve({
+                jobId,source,partial,token:'external-1',expiresAtMs:Date.now()+60000,
+                warnings:partial ? ['HTTP 403'] : [],
+                counts:{added:1,updated:0,unchanged:0,conflicts:0,skipped:0,duplicates:0},
+                rows:[{rowId:'book-1',category:'book',sourceRef:null,title:'新书',subtitle:null,before:null,
+                  after:partial ? 'wanted' : 'active',beforePercent:null,afterPercent:partial ? null : 68,
+                  markedOn:null,changes:[],reasons:[],result:'added',allowed:['apply','skip'],defaultDecision:'skip'}],
+              });
+            });
+          }
+          case 'confirm_external_import':
+            window.confirmation = args;
+            rows.push(imported);
+            return {jobId:window.jobId,outcome:'complete',partial:window.request.kind === 'douban',added:1,updated:0,unchanged:0,skipped:0,duplicates:0,warnings:[]};
+          default: throw Error(cmd);
+        }
+      },
+    };
+  });
+  await page.goto(origin);
+  await page.getByRole('button',{name:'设置',exact:true}).click();
+  await settingsRow(page,'导入导出').waitFor();
+  await checkSettingsLayout(page);
+  await settingsRow(page,'导入导出').click();
+  await page.getByText('未配置 API Key',{exact:true}).waitFor();
+  await checkSettingsLayout(page);
+}
+
+test('本地 CSV · 按类别导出，核对预览统计并提交逐行决定后刷新书架 400×650', async () => {
+  const page = await browser.newPage({viewport:{width:400,height:650}});
+  try {
+    await openImports(page);
+    const button = name => page.getByRole('button',{name,exact:true});
+    await page.getByRole('group',{name:'CSV 导出分类'}).getByRole('button',{name:'书籍'}).click();
+    await button('导出 CSV 文件').click();
+    await page.getByText('已导出 4 条记录。').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.csvExport),{category:'book'});
+    await button('选择 CSV 文件').click();
+    const dialog = page.getByRole('dialog',{name:'确认 CSV 导入'});
+    await dialog.waitFor();
+    assert.deepEqual(await dialog.locator('.import-summary-strip span').allTextContents(),
+      ['共 7 条','新增 2','更新 1','一致跳过 3','跳过 0','待决定 1']);
+    await checkSettingsLayout(page);
+    assert.ok(await dialog.getByRole('radio',{name:'跳过此行'}).isChecked());
+    await dialog.getByRole('radio',{name:'作为新版加入'}).check();
+    assert.equal(await page.evaluate(() => window.csvResolution),undefined);
+    await button('确认导入').click();
+    await page.getByText('CSV 导入完成：新增 3 部、更新 1 部、跳过 3 部。').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.csvResolution),{
+      token:'csv-1',resolution:{action:'apply',choices:{'row-8':'create'}},
+    });
+    await leaveSettings(page);
+    await page.getByRole('button',{name:/新书/}).waitFor();
+  } finally {await page.close();}
+});
+
+for (const [source,width,height,mobile] of [
+  ['微信读书',1440,900,false],['豆瓣',720,480,false],['微信读书',320,640,true],['豆瓣',640,320,true],
+]) {
+  test(`${source} · 同步范围、进度事件与预览确认后入库 ${width}×${height}`, async () => {
+    const page = await browser.newPage({...(mobile ? android : {}),viewport:{width,height}});
+    const douban = source === '豆瓣';
+    const button = name => page.getByRole('button',{name,exact:true});
+    try {
+      await openImports(page);
+      if (douban) {
+        await page.getByLabel('豆瓣 ID 或个人主页链接').fill('https://www.douban.com/people/reader-42/?from=profile');
+        await page.getByText('已识别豆瓣 ID：reader-42').waitFor();
+        await button('书籍（想读/在读/已读）').click();
+        await button('拉取预览').click();
+      } else {
+        const key = page.getByLabel('微信读书 Skill API Key',{exact:true});
+        assert.equal(await key.getAttribute('type'),'password');
+        await key.fill('wrk-fixture');
+        if (!mobile) {
+          await key.press('Control+a');
+          await key.click({button:'right'});
+          const menu = page.getByRole('menu',{name:'快捷操作'});
+          await menu.waitFor();
+          assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['粘贴','全选']);
+          await page.keyboard.press('Escape');
+          await menu.waitFor({state:'hidden'});
+        }
+        await button('保存凭据').click();
+        await page.getByText('微信读书 API Key 已安全保存。').waitFor();
+        assert.equal(await page.evaluate(() => window.keySaved),true);
+        assert.equal(await key.inputValue(),'');
+        assert.equal(await page.getByRole('switch',{name:'包含私密书籍'}).isChecked(),false);
+        await button('拉取书架与进度预览').click();
+      }
+      await page.waitForFunction(() => !!window.finishPreview);
+      assert.deepEqual(await page.evaluate(() => window.request),douban ? {
+        kind:'douban',userId:'reader-42',includeFeed:true,
+        scopes:['game','book'].flatMap(category => ['wish','do','collect'].map(action => ({category,action}))),
+      } : {kind:'weread',includePrivate:false});
+      const bar = page.getByRole('progressbar',{name:source+'同步拉取进度'});
+      for (const [seq,done] of [[1,12],[2,68]]) {
+        await page.evaluate(([seq,done]) => window.progress(seq,done),[seq,done]);
+        await page.getByRole('status').filter({hasText:done+'%'}).waitFor();
+        assert.equal(await bar.evaluate(el => el.position),done/100);
+      }
+      await checkSettingsLayout(page);
+      await page.evaluate(() => window.finishPreview());
+      const dialog = page.getByRole('dialog',{name:douban ? '豆瓣公开记录同步预览' : '微信读书书架同步预览'});
+      await dialog.waitFor();
+      assert.equal(await page.evaluate(() => window.unlistened),'afterglow-import-progress');
+      if (douban) {
+        await dialog.getByText(/部分豆瓣页面受限（如 403 或限流）/).waitFor();
+        await button('改用本地 CSV 导入').waitFor();
+      } else {
+        await dialog.getByText(/进度：.*68%/).waitFor();
+      }
+      await checkSettingsLayout(page);
+      const confirm = button('确认合并入库');
+      assert.ok(await confirm.isDisabled());
+      await dialog.getByRole('combobox',{name:'新书 处理方式'}).selectOption('apply');
+      await dialog.getByText('预计写入 1 部').waitFor();
+      assert.equal(await page.evaluate(() => window.confirmation),undefined);
+      await confirm.click();
+      await page.getByText('合并完成：新增 1 部、更新 0 部、跳过 0 部'+(douban ? '（部分结果）' : '')+'。').waitFor();
+      assert.deepEqual(await page.evaluate(() => window.confirmation),{
+        token:'external-1',acceptPartial:douban,selections:[{rowId:'book-1',decision:'apply'}],
+      });
+      if (mobile) await button('收藏').tap();
+      else await leaveSettings(page);
+      await page.getByRole('button',{name:/新书/}).waitFor();
+    } finally {await page.close();}
+  });
+}
+
 for (const [name, check] of [
   ['封面右键保留系统菜单，点按仍能打开作品', async (page, origin) => {
     await page.addInitScript(() => {
@@ -42,9 +391,7 @@ for (const [name, check] of [
   ['导入前可取消或批量选择版本，确认后刷新收藏', checkAndroidBackup],
 ]) {
   test(`Android · ${name}`, async () => {
-    const page = await browser.newPage({
-      userAgent:'Mozilla/5.0 (Linux; Android 15) Mobile', isMobile:true, hasTouch:true, viewport:{width:320,height:640},
-    });
+    const page = await browser.newPage(android);
     page.setDefaultTimeout(4000);
     try {await check(page, origin);} finally {await page.close();}
   });
@@ -69,7 +416,7 @@ for (const [width,height] of [[1440,900],[720,480]]) test(`七来源首屏和凭
     },packages);
     await page.goto(origin);
     const button = name => page.getByRole('button',{name,exact:true});
-    await button('设置').click(); await button('数据源管理').click();
+    await button('设置').click(); await settingsRow(page,'数据源管理').click();
     const shortcut = button('IGDB · 未配置 Twitch 凭据 · 配置');
     const gear = button('IGDB 配置凭据');
     const dialog = page.getByRole('dialog');
@@ -82,6 +429,7 @@ for (const [width,height] of [[1440,900],[720,480]]) test(`七来源首屏和凭
     await shortcut.waitFor();
     assert.equal(await page.getByRole('group',{name:'启用的数据源'}).getByRole('region').count(),7);
     assert.equal(await page.locator('.settings-workspace').evaluate(el => el.scrollTop),0);
+    assert.equal(await page.locator('.settings-hub').evaluate(el => el.scrollTop),0);
     const entry = await point(shortcut); assert.ok(entry.visible);
     await page.mouse.click(entry.x,entry.y); await dialog.waitFor();
     await page.keyboard.press('Escape'); assert.ok(await focused(shortcut));
@@ -106,7 +454,7 @@ for (const [width,height] of [[1440,900],[720,480]]) test(`七来源首屏和凭
     const igdb = page.getByRole('region',{name:'IGDB',exact:true});
     await igdb.getByText('Twitch 凭据已配置').waitFor();
     await page.evaluate(() => {window.corrupt = true;});
-    await button('布局设置').click(); await button('数据源管理').click();
+    await button('返回设置').click(); await settingsRow(page,'数据源管理').click();
     await igdb.getByText('Twitch 凭据已损坏，无法使用',{exact:true}).waitFor();
     await igdb.getByRole('checkbox').uncheck();
     await igdb.getByText('待保存 · 停用').waitFor();
@@ -124,7 +472,7 @@ for (const [width,height] of [[1440,900],[720,480]]) test(`七来源首屏和凭
     }));
     assert.equal(geometry.length,7);
     for (const row of geometry) assert.ok(row.inside && row.separated && row.credentials,JSON.stringify(row));
-    assert.ok(await page.locator('.settings-workspace').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await checkSettingsLayout(page);
     console.log(`Edge ${browser.version()} ${width}×${height} 入口 (${entry.x},${entry.y}), 帮助滚动 ${scroll}px, IGDB 信息右缘/启停左缘 ${geometry.at(-1).infoEnd}/${geometry.at(-1).toggleStart}`);
   } finally {await page.close();}
 });
@@ -156,7 +504,7 @@ test('数据源管理展示来源、凭据读写失败可重试，发现与搜�
         if (cmd === 'list_sources') return packages.map(plugin => ({...plugin,categories:['game'],discover:true}));
         if (cmd === 'plugin_credential_status') {
           (window.statusIds ??= []).push(args.pluginId);
-          if (window.statusIds.length === 1) throw Error('读取失败');
+          if (window.statusIds.length === 2) throw Error('读取失败'); // 首页摘要后，子页首次读取失败。
           return configured ? 'configured' : 'missing';
         }
         if (cmd === 'save_plugin_credentials' || cmd === 'clear_plugin_credentials') {
@@ -174,7 +522,7 @@ test('数据源管理展示来源、凭据读写失败可重试，发现与搜�
     });
     await page.goto(origin);
     const button = name => page.getByRole('button',{name,exact:true});
-    await button('设置').click(); await button('数据源管理').click();
+    await button('设置').click(); await settingsRow(page,'数据源管理').click();
     assert.equal(await button('插件').count(),0);
     const steam = page.getByRole('region',{name:'Steam',exact:true});
     const igdb = page.getByRole('region',{name:'IGDB',exact:true});
@@ -200,6 +548,7 @@ test('数据源管理展示来源、凭据读写失败可重试，发现与搜�
     assert.ok(await dialog.getByLabel('Twitch Client ID').isDisabled());
     assert.ok(await button('保存凭据').isDisabled());
     assert.deepEqual(await page.evaluate(() => window.writes), []);
+    assert.deepEqual(await page.evaluate(() => window.statusIds),['igdb','igdb']);
     await button('重试读取').click(); await dialog.getByText('未配置 Twitch 凭据').waitFor(); await focusInDialog();
     await button('关闭').click(); await warning.waitFor();
     // Read the actual painted text color, normalized by Edge to sRGB.
@@ -236,7 +585,7 @@ test('数据源管理展示来源、凭据读写失败可重试，发现与搜�
     await button('关闭').click(); assert.ok(await gear.evaluate(el => document.activeElement === el));
     assert.equal(await toggle.isChecked(),false);
     assert.deepEqual(await page.evaluate(() => window.settingsWrites),[]);
-    await button('布局设置').click(); await button('数据源管理').click();
+    await button('返回设置').click(); await settingsRow(page,'数据源管理').click();
     assert.ok(await toggle.isChecked());
     await igdb.getByText('已启用',{exact:true}).waitFor();
     assert.deepEqual(await page.evaluate(() => window.settingsWrites),[]);
@@ -257,7 +606,7 @@ test('数据源管理展示来源、凭据读写失败可重试，发现与搜�
       ...Array(3).fill(['save_plugin_credentials','igdb',['clientId','clientSecret','pluginId']]),
       ...Array(2).fill(['clear_plugin_credentials','igdb',['pluginId']]),
     ]);
-    await button('返回之前页面').click(); await button('搜索').click();
+    await leaveSettings(page); await button('搜索').click();
     await page.getByLabel('搜索类别').selectOption('game'); await button('发现游戏').click();
     const results = page.getByRole('region',{name:'Steam 搜索结果'});
     await results.getByRole('button',{name:/游戏样本/}).click();
@@ -267,13 +616,13 @@ test('数据源管理展示来源、凭据读写失败可重试，发现与搜�
     await failedGroup.getByRole('alert').getByText(/设置 → 数据源管理 → IGDB 齿轮/).waitFor();
     await results.getByRole('button',{name:/游戏样本/}).waitFor();
     assert.deepEqual(await page.evaluate(() => window.queries.sort()),[['igdb',''],['igdb','测试'],['steam',''],['steam','测试']]);
-    await button('设置').click(); await button('数据源管理').click(); await gear.click();
+    await button('设置').click(); await settingsRow(page,'数据源管理').click(); await gear.click();
     await client.fill('fixtureId'); await secret.fill('fixtureSecret'); await button('保存凭据').click();
     await dialog.getByText('已配置 · 原凭据已隐藏').waitFor(); await button('关闭').click();
-    await button('返回之前页面').click(); await failedGroup.getByRole('button',{name:'重试 IGDB'}).click();
+    await leaveSettings(page); await failedGroup.getByRole('button',{name:'重试 IGDB'}).click();
     await failedGroup.getByRole('button',{name:/游戏样本/}).waitFor();
     assert.deepEqual(await page.evaluate(() => window.queries.slice(4)),[['igdb','测试']]);
-    await button('设置').click(); await button('数据源管理').click();
+    await button('设置').click(); await settingsRow(page,'数据源管理').click();
     await toggle.uncheck();
     const credentialWrites = await page.evaluate(() => window.writes.length);
     await page.evaluate(() => {window.rejectSettings = true;});
@@ -298,7 +647,7 @@ test('数据源管理展示来源、凭据读写失败可重试，发现与搜�
     await igdb.getByText('已停用',{exact:true}).waitFor();
     assert.equal(await igdb.getByText(/待保存/).count(),0);
     assert.deepEqual(await page.evaluate(() => window.settingsWrites),Array(2).fill({sourceEnabled:{igdb:false}}));
-    await button('布局设置').click(); await button('数据源管理').click();
+    await button('返回设置').click(); await settingsRow(page,'数据源管理').click();
     assert.equal(await toggle.isChecked(),false);
     await gear.click(); await dialog.getByText('已配置 · 原凭据已隐藏').waitFor();
     assert.equal(await page.evaluate(() => window.writes.length),credentialWrites);
@@ -324,7 +673,7 @@ test('损坏的 IGDB 凭据可以整对替换或确认清除', async () => {
     const button = name => page.getByRole('button',{name,exact:true});
     await button('设置').click();
     for (const action of ['替换凭据','清除凭据']) {
-      await button('数据源管理').click();
+      await settingsRow(page,'数据源管理').click();
       await page.getByRole('region',{name:'IGDB',exact:true}).getByRole('status').filter({hasText:'已损坏'}).waitFor(); await button('IGDB 配置凭据').click();
       const dialog = page.getByRole('dialog',{name:'IGDB 配置'});
       await dialog.getByText('Twitch 凭据已损坏，无法使用').waitFor();
@@ -337,7 +686,7 @@ test('损坏的 IGDB 凭据可以整对替换或确认清除', async () => {
         await button(action).click(); await button('确认清除').click();
         await dialog.getByText('凭据已清除').waitFor(); await dialog.getByText('未配置 Twitch 凭据').waitFor();
       }
-      await button('关闭').click(); await button('布局设置').click();
+      await button('关闭').click(); await button('返回设置').click();
       await page.evaluate(() => {window.vaultState = 'corrupt';});
     }
   } finally {await page.close();}
@@ -361,7 +710,7 @@ test('草稿凭据仅发送至输入时的接收方，切区后可查看慢速�
     });
     await page.goto(origin);
     const button = name => page.getByRole('button',{name,exact:true});
-    await button('设置').click(); await button('同步设置').click();
+    await button('设置').click(); await settingsRow(page,'云同步设置').click();
     const password = page.getByLabel('令牌 / 密码',{exact:true});
     await page.getByLabel('用户名').fill('reader'); await password.fill('draft-A');
     await password.press('Control+a');
@@ -389,7 +738,11 @@ test('草稿凭据仅发送至输入时的接收方，切区后可查看慢速�
     }
     await s3Secret.fill('new-s3'); await page.getByLabel('区域').fill('us-east-1'); await page.getByLabel('对象前缀').fill('archive');
     assert.equal(await s3Secret.inputValue(),'new-s3'); await button('保存配置').click();
-    await button('系统设置').click(); await button('同步设置').click(); assert.ok(await page.getByRole('switch').isDisabled());
+    await button('返回设置').click();
+    await settingsRow(page,'网络与代理').click();
+    await button('返回设置').click();
+    await settingsRow(page,'云同步设置').click();
+    assert.ok(await page.getByRole('switch',{name:'启用同步'}).isDisabled());
     await page.evaluate(() => window.rejectSave());
     await page.getByRole('alert').filter({hasText:'系统凭据库写入失败'}).waitFor();
     assert.equal(await page.getByLabel('服务地址').inputValue(),'https://original.example');
@@ -432,9 +785,9 @@ test('同步设置从草稿探测到确认合并、过期重试和刷新', async
     });
     await page.goto(origin);
     const button = name => page.getByRole('button',{name,exact:true});
-    await button('设置').click(); await button('同步设置').click();
+    await button('设置').click(); await settingsRow(page,'云同步设置').click();
     assert.equal(await page.getByRole('button',{name:/同步设置：/}).count(),0);
-    await page.getByRole('switch').check();
+    await page.getByRole('switch',{name:'启用同步'}).check();
     await page.getByLabel('仓库地址').fill('https://git.example/library');
     await page.getByLabel('认证方式').selectOption('https');
     await page.getByLabel('令牌 / 密码',{exact:true}).fill('new-token');
@@ -454,22 +807,32 @@ test('同步设置从草稿探测到确认合并、过期重试和刷新', async
     await button('显示新凭据').click(); assert.equal(await button('隐藏新凭据').getAttribute('aria-pressed'),'true');
     await button('测试连接').click(); await page.getByText(/连接成功 ·/).waitFor();
     assert.deepEqual(await page.evaluate(() => window.probe),{target:{kind:'s3',endpoint:'https://s3.example',region:'auto',bucket:'my-library',prefix:'afterglow/',accessKeyId:'fixture-id',pathStyle:true},secret:'fixture-secret'});
-    await button('保存配置').click(); await button('布局设置').click(); await button('同步设置').click();
-    assert.ok(await page.getByRole('switch').isDisabled());
+    await button('保存配置').click();
+    await button('返回设置').click();
+    await settingsRow(page,'视图与书架').click();
+    await button('返回设置').click();
+    await settingsRow(page,'云同步设置').click();
+    assert.ok(await page.getByRole('switch',{name:'启用同步'}).isDisabled());
     await page.evaluate(() => window.finishSave());
     await page.getByLabel('存储桶').waitFor();
     assert.equal(await page.getByLabel('存储桶').inputValue(),'my-library');
-    assert.ok(await page.getByRole('switch').isChecked());
+    assert.ok(await page.getByRole('switch',{name:'启用同步'}).isChecked());
     assert.equal(await page.getByPlaceholder(/已保存凭据/).inputValue(),'');
     assert.ok(await page.getByLabel('使用数据加密').isChecked());
     assert.equal(await page.getByLabel('数据加密口令').inputValue(),'');
     await page.getByLabel('存储桶').fill('other-bucket'); await page.getByText('目标已变更，请重新输入数据加密口令。').waitFor();
     assert.ok(await button('立即同步').isDisabled());
     await page.keyboard.press('Escape');
-    const indicator = button('同步设置：已就绪');
-    await indicator.hover(); await page.getByRole('tooltip',{name:'同步设置：已就绪'}).waitFor();
+    await settingsRow(page,'云同步设置').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await button('展开侧边栏').getAttribute('aria-expanded'),'false');
+    const indicator = button('云同步设置：已就绪');
+    await indicator.hover(); await page.getByRole('tooltip',{name:'云同步设置：已就绪'}).waitFor();
     const controls = await Promise.all([button('设置').boundingBox(),indicator.boundingBox()]);
     assert.ok(Math.abs((controls[0].x+controls[0].width/2)-(controls[1].x+controls[1].width/2)) < 1);
+    const icon = await button('设置').locator('svg').boundingBox();
+    const dot = await indicator.locator('.sync-dot').boundingBox();
+    assert.ok(Math.abs(icon.x+icon.width/2-dot.x-dot.width/2) < 1);
     await indicator.click();
     const run = button('立即同步');
     await run.click(); await page.getByRole('dialog').waitFor();
@@ -478,7 +841,7 @@ test('同步设置从草稿探测到确认合并、过期重试和刷新', async
     await page.getByRole('dialog').waitFor({state:'hidden'});
     assert.deepEqual(await page.evaluate(() => window.resolved),{preview:'opaque-token',resolution:{action:'cancel'}});
     await run.click(); await page.getByRole('radio',{name:/采用远端.*此侧缺项/}).check(); await button('确认合并').click();
-    await button('同步设置：同步成功').waitFor();
+    await button('云同步设置：同步成功').waitFor();
     assert.deepEqual(await page.evaluate(() => window.resolved.resolution),{action:'select',choices:{'work-1':'remote'}});
     assert.equal(await page.evaluate(() => window.reads),2);
     for (const [label,side] of [['全部保留本地','local'],['全部采用远端','remote']]) {
@@ -497,7 +860,7 @@ test('同步设置从草稿探测到确认合并、过期重试和刷新', async
     assert.ok(await button('重试同步').isEnabled());
     await page.evaluate(() => {sessionStorage.recoverSync = '1';});
     await page.reload();
-    await button('设置').click(); await button('同步设置').click();
+    await button('设置').click(); await settingsRow(page,'云同步设置').click();
     assert.equal(await page.getByRole('alert').innerText(),'上次同步未完成，请重试');
   } finally {await page.close();}
 });
@@ -539,7 +902,8 @@ test('损坏文件单独提示，感想在冲突后可按新版本重试', async
     await page.getByRole('dialog',{name:'完整的书'}).getByText('我的未保存感想',{exact:true}).waitFor();
     await page.keyboard.press('Escape');
     await page.getByRole('button',{name:'设置',exact:true}).click();
-    await page.getByRole('button',{name:'系统设置'}).click();
+    await settingsRow(page,'导入导出').click();
+    await page.getByText('从旧版文件夹恢复空库').click();
     await page.getByText(/整份文件夹只能恢复到空库/).waitFor();
   } finally {await page.close();}
 });
@@ -587,7 +951,7 @@ test('全局停用覆盖分类选择，重启仍生效，重新启用恢复原�
     await search.click();
     const manage = async () => {
       await page.getByRole('button',{name:'设置',exact:true}).click();
-      await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'数据源管理'}).click({timeout:2500});
+      await settingsRow(page,'数据源管理').click({timeout:2500});
     };
     await manage();
     const switches = page.getByRole('main').getByRole('checkbox');
@@ -599,7 +963,7 @@ test('全局停用覆盖分类选择，重启仍生效，重新启用恢复原�
     await page.getByRole('status').filter({hasText:'数据源设置已保存'}).waitFor();
     assert.deepEqual(await page.evaluate(() => window.patch),{sourceEnabled:{douban:false}});
     await page.evaluate(() => window.finishSearch());
-    await page.getByRole('button',{name:'返回之前页面'}).click();
+    await leaveSettings(page);
     assert.ok(await search.isDisabled());
     assert.equal(await page.getByRole('region',{name:/搜索结果/}).count(),0);
     assert.ok(await page.getByRole('button',{name:'手动收藏'}).isEnabled());
@@ -623,7 +987,7 @@ test('全局停用覆盖分类选择，重启仍生效，重新启用恢复原�
     await manage();
     await page.getByRole('checkbox',{name:'豆瓣'}).check();
     await page.getByRole('button',{name:'保存',exact:true}).click();
-    await page.getByRole('button',{name:'返回之前页面'}).click();
+    await leaveSettings(page);
     await open.click();
     assert.ok(await checkbox('书籍','豆瓣').isChecked());
     assert.ok(await checkbox('影视','豆瓣').isChecked());
@@ -647,7 +1011,7 @@ test('启动时等待已保存的偏好，再允许编辑数据源勾选', async
     await page.getByRole('button',{name:'设置',exact:true}).click();
     await page.getByRole('status').filter({hasText:'读取设置'}).waitFor({timeout:2500});
     await page.evaluate(() => window.readPreferences());
-    await page.getByRole('button',{name:'数据源管理'}).click({timeout:2500});
+    await settingsRow(page,'数据源管理').click({timeout:2500});
     assert.equal(await page.getByRole('checkbox',{name:'Bangumi'}).isChecked(),false);
   } finally {await page.close();}
 });
@@ -721,7 +1085,8 @@ test('恢复收藏支持取消，失败保留路径，成功刷新书架', async
     });
     await page.goto(origin);
     await page.getByRole('button',{name:'设置',exact:true}).click();
-    await page.getByRole('button',{name:'系统设置'}).click();
+    await settingsRow(page,'导入导出').click();
+    await page.getByText('从旧版文件夹恢复空库').click();
     const path = page.getByRole('textbox',{name:'备份文件夹路径'});
     const start = page.getByRole('button',{name:'恢复收藏',exact:true});
     const confirm = page.getByRole('button',{name:'确认恢复'});
@@ -737,7 +1102,7 @@ test('恢复收藏支持取消，失败保留路径，成功刷新书架', async
     await start.click();
     await confirm.click();
     await page.getByRole('status').filter({hasText:'已恢复 1 部作品'}).waitFor();
-    await page.getByRole('button',{name:'返回之前页面'}).click();
+    await leaveSettings(page);
     await page.getByRole('button',{name:/恢复的书/}).waitFor();
   } finally {await page.close();}
 });
@@ -941,7 +1306,7 @@ async function openUpdatePage(page, checkError = '') {
   await page.addInitScript(error => {
     window.isTauri = true;
     const release = {
-      status:'available', currentVersion:'0.4.1', version:'0.5.0', notes:'修复书架滚动\n新增导入预览',
+      status:'available', platform:'windows', currentVersion:'0.4.1', version:'0.5.0', notes:'修复书架滚动\n新增导入预览',
       publishedAt:'2026-12-21T08:00:00Z', releaseUrl:'https://github.com/niancapy/afterglow/releases/tag/v0.5.0',
       assetName:'Afterglow_0.5.0_windows_x64-standard-setup.exe', assetSize:4194304, sha256:'a'.repeat(64),
     };
@@ -972,6 +1337,10 @@ async function openUpdatePage(page, checkError = '') {
           mock.checks++;
           if (mock.checkError) throw mock.checkError;
           return mock.result;
+        }
+        if (command === 'open_android_update') {
+          mock.opened = args;
+          return;
         }
         if (command === 'plugin:event|listen' && args.event === 'afterglow-update-progress') {
           mock.listener = args.handler;
@@ -1069,7 +1438,7 @@ test('设置与弹窗共享下载进度，取消、校验失败、稍后安装�
     await button('立即下载更新').click();
     await button('后台下载').click();
     await button('设置').click();
-    await button('系统设置').click();
+    await settingsRow(page,'检查更新').click();
     await page.evaluate(() => window.updates.progress({version:'0.5.0',downloaded:1572864,total:null}));
     await page.getByText('已下载 1.5 MB',{exact:true}).waitFor();
     await button('取消下载').click();
@@ -1155,7 +1524,7 @@ test('检查失败可重新检查，手动检查支持无改动说明的版本',
   try {
     await openUpdatePage(page,'连接超时');
     await page.getByRole('button',{name:'设置',exact:true}).click();
-    await page.getByRole('button',{name:'系统设置'}).click();
+    await settingsRow(page,'检查更新').click();
     await page.getByText('更新检查失败：连接超时').waitFor();
     await page.evaluate(() => {
       window.updates.checkError = '';
@@ -1171,18 +1540,33 @@ test('检查失败可重新检查，手动检查支持无改动说明的版本',
   } finally { await page.close(); }
 });
 
-test('Android 在宿主中启动也不检查更新，主界面与系统设置都隐藏更新入口', async () => {
-  const page = await browser.newPage({
-    userAgent:'Mozilla/5.0 (Linux; Android 15) Mobile', isMobile:true, hasTouch:true, viewport:{width:320,height:640},
-  });
+test('Android 启动零检查，手动检查一次并通过浏览器打开对应架构 APK', async () => {
+  const page = await browser.newPage(android);
   try {
     await openUpdatePage(page);
-    await page.getByRole('button',{name:'设置',exact:true}).tap();
-    await page.getByRole('button',{name:'系统与备份'}).tap();
-    await page.getByRole('heading',{name:'收藏备份'}).waitFor();
-    assert.equal(await page.getByRole('heading',{name:'应用更新'}).count(),0);
-    assert.equal(await page.getByRole('button',{name:/发现新版本|检查更新|下载更新|立即安装/}).count(),0);
+    await page.getByRole('button',{name:'手动收藏'}).waitFor();
     assert.equal(await page.evaluate(() => window.updates.checks),0);
+    const version = JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).version;
+    await page.evaluate(currentVersion => {
+      window.updates.result = {
+        ...window.updates.result,platform:'android',currentVersion,
+        assetName:'Afterglow_0.5.0_android_arm64.apk',downloadUrl:'https://example.org/arm64.apk',
+      };
+    },version);
+    await page.getByRole('button',{name:'设置',exact:true}).tap();
+    const update = settingsRow(page,'检查更新');
+    await update.getByText('v'+version,{exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => window.updates.checks),0);
+    await update.tap();
+    await page.getByRole('region',{name:'改动说明'}).getByText(/修复书架滚动\s*新增导入预览/).waitFor();
+    await page.getByText(/安装包：Afterglow_0\.5\.0_android_arm64\.apk/).waitFor();
+    assert.equal(await page.evaluate(() => window.updates.checks),1);
+    assert.equal(await page.getByRole('button',{name:/立即下载更新|立即安装/}).count(),0);
+    await page.getByRole('button',{name:'在浏览器下载 APK'}).tap();
+    assert.deepEqual(await page.evaluate(() => {
+      const {checks,opened,downloads,installs} = window.updates;
+      return {checks,opened,downloads,installs};
+    }),{checks:1,opened:{version:'0.5.0'},downloads:[],installs:[]});
   } finally { await page.close(); }
 });
 
@@ -1490,6 +1874,7 @@ for (const [width, scale] of [[1180, 1], [400, 2]]) {
           window.calls.push(cmd);
           const current = localStorage.prefs ? JSON.parse(localStorage.prefs) : {layout:innerWidth > 650 ? 'grid4' : 'grid5',timeZone:'Asia/Shanghai',proxy:{mode:'system'}};
           switch(cmd) {
+            case 'list_sources': return [];
             case 'list_library': return {rows,issues:[]};
             case 'get_work': return {...rows.find(row => row.work_id === args.workId),latest_note:localStorage.note ?? null};
             case 'add_note': localStorage.note=args.text; return 37;
@@ -1576,7 +1961,7 @@ for (const [width, scale] of [[1180, 1], [400, 2]]) {
       assert.equal(await page.evaluate(() => window.calls.filter(cmd => cmd === 'list_library').length), 1);
       const settings = page.getByRole('button',{name:'设置',exact:true});
       await settings.click();
-      await page.getByRole('button',{name:'布局设置',exact:true}).click();
+      await settingsRow(page,'视图与书架').click();
       assert.equal(await page.getByRole('dialog').count(),0);
       assert.equal(await page.getByRole('combobox',{name:'时区'}).count(),0);
       assert.equal(await page.getByRole('radio',{name:width > 650 ? '大卡片' : '小卡片'}).count(),1);
@@ -1587,18 +1972,22 @@ for (const [width, scale] of [[1180, 1], [400, 2]]) {
         assert.ok(await page.getByRole('radio',{name:label}).isChecked());
         await page.getByText('布局设置已保存').waitFor();
         if (label.endsWith('卡片')) {
-          await page.getByRole('button',{name:'返回之前页面'}).click();
+          await leaveSettings(page);
           cardWidths.push((await trigger.boundingBox()).width);
           await settings.click();
+          await settingsRow(page,'视图与书架').click();
         }
       }
       assert.ok(cardWidths[0] >= cardWidths[1] * 1.25, '同一窗口的大卡片应明显宽于小卡片');
       assert.ok(cardWidths[0] <= 160 && cardWidths[1] <= 112, `大小卡片宽度 ${cardWidths}`);
-      await page.getByRole('button',{name:'系统设置',exact:true}).click();
+      await page.getByRole('button',{name:'返回设置'}).click();
+      await settingsRow(page,'通用与外观').click();
       assert.equal(await page.getByRole('combobox',{name:'时区'}).inputValue(),'Asia/Shanghai');
       await page.getByLabel('时区').selectOption('Asia/Tokyo');
       await page.getByText('时区设置已保存').waitFor();
       await page.getByLabel('时区').selectOption('Asia/Shanghai');
+      await page.getByRole('button',{name:'返回设置'}).click();
+      await settingsRow(page,'网络与代理').click();
       const modes = page.getByRole('group',{name:'网络代理'}).getByRole('radio');
       assert.deepEqual(await modes.evaluateAll(inputs => inputs.map(input => input.labels[0].textContent)),['使用系统代理','不使用代理','自定义代理']);
       assert.ok(await modes.nth(0).isChecked());
@@ -1632,22 +2021,31 @@ for (const [width, scale] of [[1180, 1], [400, 2]]) {
       await port.fill('7890');
       await apply.click();
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.prefs).proxy),{mode:'custom',ip:'127.0.0.1',port:7890});
-      await page.getByRole('button',{name:'返回之前页面'}).click();
+      await leaveSettings(page);
       assert.ok(await settings.evaluate(el => el === document.activeElement));
-      await page.route('**/*', route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
+      const external = [];
+      await page.route('**/*', route => {
+        if (route.request().url().startsWith(origin)) return route.continue();
+        external.push(route.request().url());
+        return route.abort();
+      });
       await page.reload();
       await page.locator('.shelf-detail').waitFor();
+      const sourceCalls = () => page.evaluate(() => window.calls.filter(cmd => /source|search/.test(cmd)));
+      assert.deepEqual(await sourceCalls(),[]);
       await settings.click();
-      await page.getByRole('button',{name:'系统设置',exact:true}).click();
+      await settingsRow(page,'网络与代理').click();
       assert.ok(await modes.nth(2).isChecked());
       assert.equal(await ip.inputValue(),'127.0.0.1');
       assert.equal(await port.inputValue(),'7890');
-      await page.getByRole('button',{name:'返回之前页面'}).click();
+      await leaveSettings(page);
+      assert.deepEqual(await sourceCalls(),['list_sources']);
       await trigger.click();
       await page.getByText('现场记录',{exact:true}).waitFor();
       await page.getByText('资料来源：旧版书库',{exact:true}).waitFor();
       await page.waitForFunction(() => document.querySelector('dialog img')?.naturalWidth === 1);
-      assert.ok(!(await page.evaluate(() => window.calls)).some(cmd => /source|search/.test(cmd)));
+      assert.deepEqual(await sourceCalls(),['list_sources']);
+      assert.deepEqual(external,[]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     } finally {await page.close();}
   });
