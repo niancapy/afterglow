@@ -22,11 +22,6 @@ export type Proxy =
 
 export type DisabledSources = Partial<Record<'book' | 'screen' | 'game', string[]>>;
 
-export type PreferencesSync = {
-  enabled: boolean;
-  target: unknown | null;
-};
-
 export type Preferences = {
   layout: Layout;
   timeZone: TimeZone;
@@ -42,9 +37,8 @@ export type Preferences = {
   rememberSidebar: boolean;
   syncNotify: boolean;
   proxy: Proxy;
-  sync?: PreferencesSync;
-  sourceEnabled?: Record<string, boolean>;
-  disabledSources?: DisabledSources;
+  sourceEnabled: Record<string, boolean>;
+  disabledSources: DisabledSources;
 };
 
 export const defaultPreferences: Preferences = {
@@ -62,7 +56,6 @@ export const defaultPreferences: Preferences = {
   rememberSidebar: true,
   syncNotify: true,
   proxy: { mode: 'system' },
-  sync: { enabled: false, target: null },
   sourceEnabled: {},
   disabledSources: {},
 };
@@ -72,7 +65,6 @@ export function normalizePreferences(raw?: Partial<Preferences> | null): Prefere
     ...defaultPreferences,
     ...raw,
     proxy: raw?.proxy ?? defaultPreferences.proxy,
-    sync: raw?.sync ?? defaultPreferences.sync,
     sourceEnabled: raw?.sourceEnabled ?? defaultPreferences.sourceEnabled,
     disabledSources: raw?.disabledSources ?? defaultPreferences.disabledSources,
   };

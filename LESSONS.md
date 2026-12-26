@@ -14,6 +14,24 @@
 
 ## 活跃条目
 
+### 设置行布局与开关尺寸须核对未分层 CSS 的优先级
+
+- **证据**　`567bf9b`、`d3cb317` 中的设置页与窄屏回归覆盖了两处冲突。[基础样式](apps/desktop/src/styles/base.css) 的未分层 `[data-slot='list-row']` 优先于 Tailwind 的 `@layer utilities`，行内控件会横向溢出。通用 checkbox 尺寸规则还会压缩 Switch 的透明输入框。
+- **做法**　在 [设置样式](apps/desktop/src/settings.css) 中用同层的行修饰类控制布局，通用尺寸和焦点规则排除 `[data-slot='switch-input']`。用 Edge 在 320 像素宽度检查整行可点击、开关可切换、页面和预览弹窗无横向溢出。
+- **计数**：Seen 1× (2026-12-26) | 状态：active
+
+### Android 设置子页须先消费发给 window 的返回事件
+
+- **证据**　`9ece7d5`、`d3cb317` 中的 [设置页](apps/desktop/src/settings.tsx) 与 [Android 导航测试](apps/desktop/tests/android-check.mjs) 使用 `window.dispatchEvent` 派发的 `afterglow-back`。监听器同在 `window` 的 `AT_TARGET` 阶段，同组按注册顺序执行。随状态重绑可能让外层导航先退出设置。
+- **做法**　子页挂载时注册一次捕获监听，用 ref 读取最新状态。弹窗打开时交给弹窗处理，子页消费事件时调用 `preventDefault` 和 `stopImmediatePropagation`。用可取消事件验证首次返回设置目录、再次返回收藏，保存期间保持当前页。
+- **计数**：Seen 1× (2026-12-26) | 状态：active
+
+### 中文 CSV 先识别 BOM，再严格解码并核对表头
+
+- **证据**　`ffd379c` 的 [CSV 解析器](apps/desktop/src-tauri/src/csv_io.rs) 在真实二酉导出上识别到 UTF-16LE BOM，解码后读出 24 列、349 条记录。直接按 UTF-8 读取会在解析表头前失败。
+- **做法**　读取原始字节，先排除 UTF-32，再按 BOM 选择 UTF-16 字节序或 UTF-8，拒绝截断和非法编码。用合成样本验证引号、换行和列序，用内存回读核对导出数和一致数，真实样本仅记录计数。
+- **计数**：Seen 1× (2026-12-26) | 状态：active
+
 ### Tailwind v4 合并文字类名时，CSS 变量须标明字号或颜色
 
 - **证据**：`b3d101a` 的按钮使用 `cn`（兼容 `tailwind-merge`）合并类名。实测 `text-foreground text-[var(--text-body)]` 仅保留后一项，未标类型的字号被归入文字颜色组。

@@ -7,6 +7,7 @@ import {checkStatistics} from './statistics-check.mjs';
 import {checkAndroidBackup, checkAndroidCollection, checkAndroidNavigation} from './android-check.mjs';
 
 import {readFileSync} from 'node:fs';
+import {defaultPreferences} from '../src/settings-types.ts';
 
 let server, browser, origin;
 before(async () => {
@@ -105,6 +106,8 @@ for (const [platform,options] of [['桌面',{viewport:{width:1440,height:900}}],
 }
 
 test('书架密度、版本、感想和排序随设置更新，侧栏保持展开且 Escape 分两次退出', async () => {
+  const {sync, ...preferences} = JSON.parse(readFileSync(new URL('../default-settings.json',import.meta.url)));
+  assert.deepEqual(defaultPreferences,preferences);
   const page = await browser.newPage({viewport:{width:720,height:480}});
   try {
     await openPreferences(page);
@@ -196,6 +199,7 @@ async function openImports(page) {
         switch (cmd) {
           case 'read_settings': return {layout:'grid5',timeZone:'Asia/Shanghai'};
           case 'list_library': return {rows:[...rows],issues:[]};
+          case 'get_work': return {...rows.find(row => row.work_id === args.workId),revision:'1',game:null};
           case 'list_sources': return [];
           case 'plugin:window|is_maximized': return false;
           case 'check_app_update': return {status:'up-to-date',currentVersion:'0.4.4'};
@@ -211,12 +215,13 @@ async function openImports(page) {
           case 'preview_csv':
             return {
               token:'csv-1',total:7,added:2,updated:1,identical:3,skipped:0,pending:1,warnings:[],
-              decisions:[{row:8,id:'row-8',title:'新书',reason:'标题相同，版本不同',defaultChoiceId:'skip',
-                choices:[{id:'skip',label:'跳过此行'},{id:'create',label:'作为新版加入'}]}],
+              decisions:[{row:8,id:'8',title:'新书',reason:'同分类已有同名作品，确认后另建',defaultChoiceId:'skip',
+                choices:[{id:'skip',label:'跳过'},{id:'apply',label:'按提示导入'}]}],
             };
           case 'resolve_csv':
             window.csvResolution = args;
-            rows.push(imported);
+            rows.push({...imported,version_hint:'作者甲 · 出版社乙',summary:'测试简介',
+              facts:[{label:'作者',value:'作者甲'},{label:'出版社',value:'出版社乙'},{label:'页数',value:'123'}]});
             return {added:3,updated:1,skipped:3,status:'complete'};
           case 'plugin:event|listen':
             if (args.event !== 'afterglow-import-progress') throw Error(args.event);
@@ -234,17 +239,23 @@ async function openImports(page) {
             window.progress = (seq,done) => listener({event:'afterglow-import-progress',payload:{
               jobId,seq,source,phase:partial ? 'pages' : 'progress',done,total:100,received:1,unique:1,cancellable:true,
             }});
-            return new Promise(resolve => {
+            return new Promise((resolve,reject) => {
+              window.cancelPreview = () => reject('导入已取消');
               window.finishPreview = () => resolve({
                 jobId,source,partial,token:'external-1',expiresAtMs:Date.now()+60000,
                 warnings:partial ? ['HTTP 403'] : [],
                 counts:{added:1,updated:0,unchanged:0,conflicts:0,skipped:0,duplicates:0},
-                rows:[{rowId:'book-1',category:'book',sourceRef:null,title:'新书',subtitle:null,before:null,
+                rows:[{rowId:'0',category:'book',sourceRef:source+':book:1',title:'新书',subtitle:null,before:null,
                   after:partial ? 'wanted' : 'active',beforePercent:null,afterPercent:partial ? null : 68,
-                  markedOn:null,changes:[],reasons:[],result:'added',allowed:['apply','skip'],defaultDecision:'skip'}],
+                  markedOn:null,changes:['新增收藏'],reasons:[],result:'added',allowed:['skip','apply'],defaultDecision:'apply'}],
               });
             });
           }
+          case 'cancel_external_import':
+            if (args.jobId !== window.jobId) throw Error('任务标识错误');
+            window.cancelPreview();
+            delete window.finishPreview;
+            return {status:'stopping'};
           case 'confirm_external_import':
             window.confirmation = args;
             rows.push(imported);
@@ -278,16 +289,20 @@ test('本地 CSV · 按类别导出，核对预览统计并提交逐行决定后
     assert.deepEqual(await dialog.locator('.import-summary-strip span').allTextContents(),
       ['共 7 条','新增 2','更新 1','一致跳过 3','跳过 0','待决定 1']);
     await checkSettingsLayout(page);
-    assert.ok(await dialog.getByRole('radio',{name:'跳过此行'}).isChecked());
-    await dialog.getByRole('radio',{name:'作为新版加入'}).check();
+    assert.ok(await dialog.getByRole('radio',{name:'跳过'}).isChecked());
+    await dialog.getByRole('radio',{name:'按提示导入'}).check();
     assert.equal(await page.evaluate(() => window.csvResolution),undefined);
     await button('确认导入').click();
     await page.getByText('CSV 导入完成：新增 3 部、更新 1 部、跳过 3 部。').waitFor();
     assert.deepEqual(await page.evaluate(() => window.csvResolution),{
-      token:'csv-1',resolution:{action:'apply',choices:{'row-8':'create'}},
+      token:'csv-1',resolution:{action:'apply',choices:{'8':'apply'}},
     });
     await leaveSettings(page);
-    await page.getByRole('button',{name:/新书/}).waitFor();
+    await page.locator('.shelf-version').filter({hasText:'作者甲 · 出版社乙'}).waitFor();
+    await page.getByRole('button',{name:/新书/}).click();
+    await page.getByRole('button',{name:'作品资料',exact:true}).click();
+    assert.deepEqual(await page.locator('.entry-facts-card dd').allTextContents(),['作者甲','出版社乙','123']);
+    assert.equal(await page.locator('.entry-summary-text').textContent(),'测试简介');
   } finally {await page.close();}
 });
 
@@ -301,13 +316,27 @@ for (const [source,width,height,mobile] of [
     try {
       await openImports(page);
       if (douban) {
-        await page.getByLabel('豆瓣 ID 或个人主页链接').fill('https://www.douban.com/people/reader-42/?from=profile');
+        const input = page.getByLabel('豆瓣 ID 或个人主页链接');
+        for (const invalid of ['..','https://www.douban.com/people/%E0/']) {
+          await input.fill(invalid);
+          await page.getByText(/未能识别有效豆瓣 ID/).waitFor();
+          assert.ok(await button('拉取预览').isDisabled());
+        }
+        await input.fill('https://www.douban.com/people/reader-42/?from=profile');
         await page.getByText('已识别豆瓣 ID：reader-42').waitFor();
         await button('书籍（想读/在读/已读）').click();
+        await button('拉取预览').click();
+        await page.waitForFunction(() => !!window.cancelPreview);
+        await button('取消').click();
+        await page.getByText('已取消豆瓣拉取。').waitFor();
         await button('拉取预览').click();
       } else {
         const key = page.getByLabel('微信读书 Skill API Key',{exact:true});
         assert.equal(await key.getAttribute('type'),'password');
+        await key.fill('wrk-');
+        await button('保存凭据').click();
+        await page.getByText(/API Key 应以 wrk- 开头/).waitFor();
+        assert.equal(await page.evaluate(() => window.keySaved),undefined);
         await key.fill('wrk-fixture');
         if (!mobile) {
           await key.press('Control+a');
@@ -349,14 +378,17 @@ for (const [source,width,height,mobile] of [
       }
       await checkSettingsLayout(page);
       const confirm = button('确认合并入库');
+      const decision = dialog.getByRole('combobox',{name:'新书 处理方式'});
+      assert.equal(await decision.inputValue(),'apply');
+      await decision.selectOption('skip');
       assert.ok(await confirm.isDisabled());
-      await dialog.getByRole('combobox',{name:'新书 处理方式'}).selectOption('apply');
+      await decision.selectOption('apply');
       await dialog.getByText('预计写入 1 部').waitFor();
       assert.equal(await page.evaluate(() => window.confirmation),undefined);
       await confirm.click();
       await page.getByText('合并完成：新增 1 部、更新 0 部、跳过 0 部'+(douban ? '（部分结果）' : '')+'。').waitFor();
       assert.deepEqual(await page.evaluate(() => window.confirmation),{
-        token:'external-1',acceptPartial:douban,selections:[{rowId:'book-1',decision:'apply'}],
+        token:'external-1',acceptPartial:douban,selections:[{rowId:'0',decision:'apply'}],
       });
       if (mobile) await button('收藏').tap();
       else await leaveSettings(page);
@@ -1548,10 +1580,10 @@ test('Android 启动零检查，手动检查一次并通过浏览器打开对应
     assert.equal(await page.evaluate(() => window.updates.checks),0);
     const version = JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).version;
     await page.evaluate(currentVersion => {
-      window.updates.result = {
-        ...window.updates.result,platform:'android',currentVersion,
-        assetName:'Afterglow_0.5.0_android_arm64.apk',downloadUrl:'https://example.org/arm64.apk',
-      };
+      const {sha256, ...release} = window.updates.result;
+      const assetName = 'Afterglow_0.5.0_android_arm64.apk';
+      window.updates.result = {...release,platform:'android',currentVersion,assetName,
+        downloadUrl:release.releaseUrl.replace('/tag/','/download/')+'/'+assetName};
     },version);
     await page.getByRole('button',{name:'设置',exact:true}).tap();
     const update = settingsRow(page,'检查更新');

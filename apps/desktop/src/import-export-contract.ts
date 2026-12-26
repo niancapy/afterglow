@@ -16,7 +16,7 @@ export type WindowsUpdateAvailable = {
   version: string;
   notes: string;
   publishedAt: string | null;
-  releaseUrl?: string;
+  releaseUrl: string;
   assetName: string;
   assetSize: number;
   sha256: string;
@@ -188,12 +188,12 @@ export type ExternalImportSelection = {
 
 export type ExternalPreviewRow = {
   rowId: string;
-  sourceRef: string | null;
-  category: ExternalCategory | null;
+  sourceRef: string;
+  category: ExternalCategory;
   title: string;
   subtitle: string | null;
   before: ExternalWorkState | null;
-  after: ExternalWorkState | null;
+  after: ExternalWorkState;
   beforePercent: number | null;
   afterPercent: number | null;
   markedOn: string | null;

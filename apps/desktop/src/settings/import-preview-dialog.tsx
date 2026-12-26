@@ -48,10 +48,8 @@ function decisionLabel(decision: ExternalDecision, row: ExternalPreviewRow): str
   }
 }
 
-function formatState(category: ExternalCategory | null, state: ExternalWorkState | null): string | null {
-  if (!state) return null;
-  const cat = category ?? 'book';
-  return stateLabels[cat][state];
+function formatState(category: ExternalCategory, state: ExternalWorkState | null): string | null {
+  return state && stateLabels[category][state];
 }
 
 export function CsvImportPreviewDialog({

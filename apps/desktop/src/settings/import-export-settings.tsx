@@ -69,15 +69,23 @@ const progressPhaseLabels: Record<ExternalImportProgressPhase, string> = {
 export function extractDoubanUserId(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const urlMatch = trimmed.match(/(?:https?:\/\/)?(?:www\.|m\.)?douban\.com\/people\/([^/?#\s]+)/i);
-  const candidate = urlMatch ? decodeURIComponent(urlMatch[1]) : trimmed;
-  return /^[a-zA-Z0-9._-]{1,64}$/.test(candidate) ? candidate : null;
+  const urlMatch = trimmed.match(/^(?:https?:\/\/)?(?:www\.|m\.)?douban\.com\/people\/([^/?#\s]+)/i);
+  let candidate = trimmed;
+  if (urlMatch) {
+    try {
+      candidate = decodeURIComponent(urlMatch[1]);
+    } catch (error) {
+      if (error instanceof URIError) return null;
+      throw error;
+    }
+  }
+  return candidate !== '.' && candidate !== '..' && /^[a-zA-Z0-9._-]{1,64}$/.test(candidate) ? candidate : null;
 }
 
 function validWereadKey(raw: string): string | null {
   const value = raw.trim();
   if (!value) return '请输入微信读书 Skill API Key。';
-  if (!value.startsWith('wrk-')) return 'API Key 应以 wrk- 开头，请检查是否复制完整。';
+  if (!value.startsWith('wrk-') || value.length < 5) return 'API Key 应以 wrk- 开头，请检查是否复制完整。';
   if (value.length > 1024) return 'API Key 长度超出限制（最多 1024 字符）。';
   if (!/^[\x21-\x7e]+$/.test(value)) return 'API Key 只能包含可见 ASCII 字符，不能包含空格或换行。';
   return null;
@@ -472,7 +480,7 @@ export function ImportExportSettingsSubpage({
       setExternalPreview(preview);
     } catch (reason) {
       const message = String(reason);
-      if (/cancel/i.test(message)) {
+      if (message === '导入已取消') {
         if (source === 'douban') setDoubanNotice('已取消豆瓣拉取。');
         else setWereadNotice('已取消微信读书拉取。');
       } else if (source === 'douban') {
@@ -497,10 +505,17 @@ export function ImportExportSettingsSubpage({
     if (!activeJob || activeJob.cancelling) return;
     setActiveJob(current => (current ? { ...current, cancelling: true } : null));
     try {
-      await cancelExternalImport(activeJob.jobId);
-    } catch {
-      // 取消异常由主请求返回或重试处理
+      const { status } = await cancelExternalImport(activeJob.jobId);
+      if (status === 'stopping') return;
+      if (status === 'cancelled') {
+        setExternalPreview(current => current?.jobId === activeJob.jobId ? null : current);
+      }
+    } catch (reason) {
+      const message = `取消拉取失败：${String(reason)}`;
+      if (activeJob.source === 'douban') setDoubanError(message);
+      else setWereadError(message);
     }
+    setActiveJob(current => current?.jobId === activeJob.jobId ? { ...current, cancelling: false } : current);
   }
 
   async function handleConfirmExternal(
