@@ -26,7 +26,7 @@ const buttonVariants = cva(
         ghost:
           "text-foreground hover:bg-[var(--fill-hover)] active:bg-[var(--fill-active)] active:scale-[0.98]",
         link:
-          "text-[color:var(--accent-ember)] underline-offset-4 hover:underline",
+          "text-[color:var(--accent-ember-text)] underline-offset-4 hover:underline",
       },
       size: {
         default: "h-9 rounded-[var(--radius-sm)] px-4 py-2 text-[length:var(--text-callout)] has-[>svg]:px-3",
