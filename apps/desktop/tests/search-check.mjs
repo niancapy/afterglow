@@ -26,7 +26,8 @@ export async function checkSavedSearch(page, origin) {
     window.__TAURI_INTERNALS__ = {invoke: async (command, args) => {
       window.calls.push([command,args]);
       switch (command) {
-        case 'list_library': return new Promise(resolve => {window.finishLibrary = () => resolve({rows:[row, {...row, work_id:43, external_id:'2', cover_key:null}],issues:[]});});
+        case 'list_library': return new Promise(resolve => {window.finishLibrary = () => resolve({rows:[row,
+          {...row, work_id:43, external_id:'2', cover_key:null, outcome:'open', active:true, unit:'页', mode:'fixed', target_scaled:'100'}],issues:[]});});
         case 'read_settings': return {layout:'grid5', timeZone:'Asia/Shanghai'};
         case 'list_sources': return sources;
         case 'search_page':
@@ -61,6 +62,11 @@ export async function checkSavedSearch(page, origin) {
   const joined = results.filter({hasText:'已收藏'});
   await joined.first().waitFor();
   assert.equal(await joined.count(),2);
+  const menu = page.getByRole('menu',{name:'快捷操作'});
+  await joined.last().click({button:'right'});
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['我的记录','作品资料','记录进度','写感想','记录设置','查看此来源']);
+  await page.keyboard.press('Escape');
   await joined.first().click();
   await page.getByRole('dialog',{name:'本机书名'}).getByText('我的感想').waitFor();
   await page.getByRole('dialog').getByText('资料来源：Bangumi',{exact:true}).waitFor();
@@ -68,7 +74,16 @@ export async function checkSavedSearch(page, origin) {
   const douban = page.getByRole('region',{name:'豆瓣 搜索结果'});
   const otherEdition = douban.getByRole('button',{name:/同名作品/});
   assert.equal(await otherEdition.getByText('已收藏').count(),0);
-  await otherEdition.click({timeout:2500});
+  await otherEdition.click({button:'right',timeout:2500});
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['查看资料并收藏','查看此来源']);
+  assert.equal(await menu.getByRole('separator').count(),1);
+  await menu.getByRole('menuitem',{name:'查看此来源'}).click();
+  await page.getByRole('button',{name:'返回全部来源'}).waitFor();
+  await otherEdition.click({button:'right'});
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['查看资料并收藏']);
+  await menu.getByRole('menuitem',{name:'查看资料并收藏'}).click();
   await page.getByRole('dialog').getByText('联网详情').waitFor();
   await page.getByRole('dialog').getByText('资料来源：豆瓣',{exact:true}).waitFor();
   const calls = await page.evaluate(() => window.calls);
@@ -77,6 +92,7 @@ export async function checkSavedSearch(page, origin) {
   assert.deepEqual([...new Set(calls.filter(([cmd]) => cmd === 'read_source_cover').map(([,args]) => args.sourceRef))].sort(),['bangumi:book:3','douban:book:1']);
   assert.deepEqual([...new Set(calls.filter(([cmd]) => cmd === 'read_local_cover').map(([,args]) => args.workId))],[42]);
   await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'返回全部来源'}).click();
   await weread.getByRole('button',{name:'重试 微信读书'}).click();
   await weread.getByRole('button',{name:/连载样本/}).click();
   const detail = page.getByRole('dialog');
@@ -373,7 +389,10 @@ export async function checkCollectCandidate(page, origin, category, collection, 
   await page.evaluate(() => window.failCollection());
   await dialog.getByRole('alert').filter({hasText:'合成收藏失败'}).waitFor();
   assert.ok(await dialog.getByText('资料字段样本',{exact:true}).isVisible());
-  await join.click();
+  await dialog.locator('.entry-identity').click({button:'right'});
+  await dialog.getByRole('menu').waitFor();
+  assert.deepEqual(await dialog.getByRole('menuitem').allTextContents(),labels);
+  await dialog.getByRole('menuitem',{name:chosen,exact:true}).click();
   await dialog.getByRole('button',{name:'我的记录',pressed:true}).waitFor();
   await dialog.getByRole('status').filter({hasText:`已加入${collection} · ${chosen}`}).waitFor();
   const expected = {sourceRef:`bangumi:${category}:31`,status};
@@ -381,6 +400,12 @@ export async function checkCollectCandidate(page, origin, category, collection, 
   await page.keyboard.press('Escape');
   await result.getByText('已收藏',{exact:true}).waitFor();
   assert.ok(await result.evaluate(element => element === document.activeElement));
+  await result.press('Shift+F10');
+  await page.getByRole('menu').waitFor();
+  assert.deepEqual(await page.getByRole('menuitem').allTextContents(),status === 'active'
+    ? ['我的记录','作品资料','进度设置','写感想','记录设置','查看此来源']
+    : ['我的记录','作品资料','写感想','记录设置','查看此来源']);
+  await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'手动收藏'}).click();
   const form = page.getByRole('form',{name:'手动收藏'});
   await form.getByLabel('类别').selectOption('book');

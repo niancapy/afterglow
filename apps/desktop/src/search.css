@@ -1,0 +1,328 @@
+.search-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem;
+  padding: .375rem;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-lg);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-card);
+  transition: border-color var(--dur-fast) var(--ease-standard);
+}
+
+.search-bar:focus-within {
+  border-color: var(--accent-ring);
+}
+
+.search-bar select {
+  border-color: transparent;
+  background: var(--fill-subtle);
+  box-shadow: none;
+}
+
+.search-bar select:hover {
+  background: var(--fill-hover);
+}
+
+.search-bar select:focus-visible {
+  outline: 2px solid var(--accent-ring);
+}
+
+.search-query {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.search-query input {
+  border: 0;
+  padding-inline: .5rem;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--text-body);
+}
+
+.search-query button {
+  color: var(--text-secondary);
+}
+
+.search-options,
+.search-actions,
+.search-results > header,
+.search-error,
+.candidate-join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.search-options {
+  align-items: start;
+  margin-block: .5rem;
+}
+
+.search-options,
+.search-results > header span,
+.search-results p,
+.search-caption,
+.search-error {
+  font-size: var(--text-footnote);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.search-options details {
+  flex: 1 1 10rem;
+  padding-inline: .25rem;
+  line-height: var(--leading-reading);
+}
+
+.search-options summary {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  width: fit-content;
+  min-height: 2rem;
+  font-weight: var(--weight-medium);
+}
+
+.search-options summary:hover,
+.search-options details[open] summary {
+  color: var(--text-primary);
+}
+
+.search-options summary svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.search-options details[open] svg {
+  transform: rotate(180deg);
+}
+
+.search-actions,
+.search-results > header button {
+  margin-inline-start: auto;
+}
+
+.search-results {
+  padding-block: .75rem 1.25rem;
+  border-top: 1px solid var(--separator);
+}
+
+.search-results > header {
+  min-height: 2rem;
+  margin-bottom: .75rem;
+}
+
+.search-results h2 {
+  font: var(--weight-semibold) var(--text-title-2)/var(--leading-title-2) var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.search-results > header button {
+  padding-inline: .25rem;
+  gap: .125rem;
+}
+
+.source-search .search-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+  grid-auto-rows: 1fr;
+  gap: 1.5rem 1rem;
+}
+
+.source-search .search-grid > * {
+  min-width: 0;
+  max-width: none;
+}
+
+.search-grid .shelf-card {
+  display: grid;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  gap: .625rem;
+  text-align: start;
+  border-radius: var(--radius-sm);
+}
+
+.search-grid .work-cover,
+.search-placeholder {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-sm);
+}
+
+.search-grid .work-cover {
+  box-shadow: var(--shadow-card);
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.search-grid .shelf-card:enabled:is(:hover, :focus-visible) .work-cover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+.search-grid .shelf-card:disabled {
+  opacity: .6;
+}
+
+.search-placeholder {
+  background: var(--fill-hover);
+}
+
+.search-caption {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+  line-height: var(--leading-footnote);
+}
+
+.search-caption > :is(strong, span:not(.search-collected)) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.search-caption strong {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.search-grid .shelf-card:enabled:is(:hover, :focus-visible) strong {
+  color: var(--accent-ember);
+}
+
+.search-collected {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  font-weight: var(--weight-medium);
+  color: var(--semantic-success);
+}
+
+.search-grid .search-saved-result {
+  display: grid;
+  align-content: start;
+  grid-template-rows: 1fr auto;
+  justify-items: start;
+}
+
+.search-saved-result > [data-slot='button'] {
+  padding-inline: 0;
+}
+
+.search-results > p,
+.search-error,
+.search-more {
+  margin-top: .875rem;
+}
+
+.source-search [role='alert'] {
+  color: var(--semantic-destructive);
+}
+
+.search-error {
+  padding: .625rem .875rem;
+  border-radius: var(--radius-md);
+  background: var(--fill-subtle);
+}
+
+.search-error span {
+  flex: 1 1 12rem;
+}
+
+.candidate-join {
+  justify-content: space-between;
+}
+
+.candidate-join > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem;
+}
+
+.app-dialog:has(> .collect-form),
+.app-dialog:has(> .collect-form) .collect-form > fieldset > .dialog-actions {
+  background: var(--surface-grouped);
+}
+
+.collect-form [data-slot='grouped-row'] {
+  padding: .5rem .75rem;
+}
+
+.collect-form label,
+.collect-time {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: .375rem;
+  font-weight: var(--weight-medium);
+}
+
+.collect-form label {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.collect-form label select {
+  padding-inline-start: .5rem;
+}
+
+.collect-time legend {
+  margin-bottom: .375rem;
+}
+
+.collect-form .dialog-actions {
+  position: sticky;
+  bottom: clamp(-1.5rem, -3vw, -1rem);
+  z-index: 1;
+  padding-block: .5rem;
+  margin-block: -.5rem;
+}
+
+@container (max-width: 16rem) {
+  .source-search .search-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .search-results > header span {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
+@container (max-width: 28rem) {
+  .search-bar {
+    padding: .25rem;
+    gap: .25rem;
+  }
+
+  .search-bar > button {
+    width: 2.25rem;
+    padding: 0;
+  }
+
+  .search-bar > button span {
+    display: none;
+  }
+
+  .search-query input {
+    padding-inline: .25rem;
+  }
+
+  .source-search .search-grid {
+    column-gap: .75rem;
+  }
+}
+
+.android-shell .search-bar button {
+  min-width: 3rem;
+}
+
+.android-shell .search-options summary {
+  min-height: 3rem;
+}

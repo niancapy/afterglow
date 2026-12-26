@@ -1,21 +1,36 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { categories, categoryTerms, type Category } from './collect';
 import { Cover } from './cover';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
+import { Select } from './components/ui/select';
 import { Icon } from './components/ui/icon';
+import { MenuActions, type MenuAction } from './context-menu';
 import type { Preferences } from './settings';
 import { useSources, type Source } from './source-settings';
-import type { CandidatePanel, Row } from './work-dialog';
+import type { CandidatePanel, CompletedPass, Row } from './work-dialog';
 import { EntryLayout, EntryInfo, type EntryData } from './entry-layout';
 import { isAndroid } from './platform';
+import './search.css';
 
 type Card = EntryData & {source_id: string; source_name: string; external_id: string; source_ref: string; has_cover: boolean};
 type Page = {cards: Card[]; next: number | null; skipped: number};
-type Props = {category: Category; preferences: Preferences; rows: Row[]; libraryReady: boolean; openCandidate: (panel: CandidatePanel) => void; openWork: (id: number) => void; collected: (id: number) => Promise<void>; reloadLibrary: () => Promise<void>; manual: (category: Category, title: string) => void};
+type WorkAction = 'info' | 'note' | 'progress' | 'more';
+type Props = {
+  category: Category;
+  preferences: Preferences;
+  rows: Row[];
+  libraryReady: boolean;
+  openCandidate: (panel: CandidatePanel) => void;
+  openWork: (id: number, pass?: CompletedPass, action?: WorkAction) => void;
+  collected: (id: number) => Promise<void>;
+  reloadLibrary: () => Promise<void>;
+  manual: (category: Category, title: string) => void;
+};
 
 function Candidate({initial, collected}: {initial: Card; collected: Props['collected']}) {
+  const setMenu = useContext(MenuActions);
   const [card, setCard] = useState(initial);
   const [error, setError] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -37,13 +52,28 @@ function Candidate({initial, collected}: {initial: Card; collected: Props['colle
     catch (reason) { setSaveError(String(reason)); setBusy(false); }
   }
   const {collection, states} = categoryTerms[card.category];
-  return <EntryLayout entry={card} busy={busy} asset={card.has_cover ? {sourceRef:card.source_ref} : null} heading={<h3>作品资料</h3>}
-    footer={<><div className="flex flex-wrap items-center justify-between gap-2" role="group" aria-labelledby="collect-destination"><h3 id="collect-destination">加入{collection}</h3><div className="flex flex-wrap gap-2">{['wanted','active','completed'].map((status,index) => <Button key={status} disabled={busy || pending || error.includes('身份') || (card.source_id === 'steam' && !!error)} variant="outline" onClick={() => void save(status)}>{states[index]}</Button>)}</div></div>
-    {saveError && <p role="alert">{saveError}</p>}{busy && <p role="status">正在保存到本机…</p>}</>}>
-    {pending && <p role="status">正在读取详情…</p>}
-    {error && <div role="alert">{error} <Button variant="outline" onClick={() => setAttempt(value => value + 1)}>重试详情</Button></div>}
-    <EntryInfo entry={card}/>
-  </EntryLayout>;
+  const disabled = busy || pending || error.includes('身份') || (card.source_id === 'steam' && !!error);
+  const choices = ['wanted', 'active', 'completed'].map((status, index) => ({
+    label: states[index], disabled, run: () => void save(status),
+  }));
+  const footer = <>
+    <div className="candidate-join" role="group" aria-labelledby="collect-destination">
+      <h3 id="collect-destination">加入{collection}</h3>
+      <div>{choices.map(choice =>
+        <Button key={choice.label} disabled={choice.disabled} variant="outline" onClick={choice.run}>{choice.label}</Button>
+      )}</div>
+    </div>
+    {saveError && <p role="alert">{saveError}</p>}
+    {busy && <p role="status">正在保存到本机…</p>}
+  </>;
+  return <div className="contents" onContextMenuCapture={() => {if (!busy) setMenu(choices);}}>
+    <EntryLayout entry={card} busy={busy} asset={card.has_cover ? {sourceRef:card.source_ref} : null}
+      heading={<h3>作品资料</h3>} footer={footer}>
+      {pending && <p role="status">正在读取详情…</p>}
+      {error && <div role="alert">{error} <Button variant="outline" onClick={() => setAttempt(value => value + 1)}>重试详情</Button></div>}
+      <EntryInfo entry={card}/>
+    </EntryLayout>
+  </div>;
 }
 
 export function Search({category: initial, initialKeyword, preferences, manual, back, ...actions}: Props & {initialKeyword: string; back: RefObject<HTMLButtonElement | null>}) {
@@ -73,8 +103,8 @@ export function Search({category: initial, initialKeyword, preferences, manual, 
     setSingleSourceQuery(false);
     requestAnimationFrame(() => (document.getElementById(`view-source-${sourceId}`) ?? searchInput.current)?.focus());
   }
-  return <section className="source-search">{focused && <Button ref={back} className="mb-3" variant="outline" size="sm" onClick={leaveSource}>返回全部来源</Button>}
-    <form role="search" className="work-search" onSubmit={event => {
+  return <section className="source-search">
+    <form role="search" className="search-bar" onSubmit={event => {
       event.preventDefault();
       if (!canSearch) return;
       if (isAndroid) searchInput.current?.blur();
@@ -82,20 +112,38 @@ export function Search({category: initial, initialKeyword, preferences, manual, 
       setSingleSourceQuery(!!focused);
       setBatch(count => count + 1);
     }}>
-    <select aria-label="搜索类别" value={category} onChange={event => {setBatch(0); setSourceId(null); setCategory(event.target.value as Category);}}>{Object.entries(categories).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
-    <div className="flex min-w-0 items-center"><Input ref={searchInput} aria-label="作品关键词" placeholder="输入作品名称" enterKeyHint="search" autoFocus={!isAndroid} maxLength={200} required value={keyword} onChange={event => setKeyword(event.target.value)}/>
-    {keyword && <Button type="button" size="icon" variant="ghost" aria-label="清空关键词" onClick={() => {setKeyword(''); searchInput.current?.focus();}}><Icon name="close"/></Button>}</div>
-    <Button disabled={!canSearch} aria-label={searchLabel}><Icon name="search"/><span>{searchLabel}</span></Button></form>
-    <div className="search-tools">
-      {!batch && enabled && enabled.length > 0 && <details className="search-scope" key={category}>
-        <summary>已启用 {enabled.length} 个{categories[category]}数据源</summary>
+      <Select aria-label="搜索类别" wrapperClassName="w-auto" value={category} onChange={event => {
+        setBatch(0);
+        setSourceId(null);
+        setCategory(event.target.value as Category);
+      }}>
+        {Object.entries(categories).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+      </Select>
+      <div className="search-query">
+        <Input ref={searchInput} aria-label="作品关键词" placeholder="输入作品名称" enterKeyHint="search"
+          autoFocus={!isAndroid} maxLength={200} required value={keyword} onChange={event => setKeyword(event.target.value)}/>
+        {keyword && <Button type="button" size="icon-sm" variant="ghost" aria-label="清空关键词"
+          onClick={() => {setKeyword(''); searchInput.current?.focus();}}><Icon name="close"/></Button>}
+      </div>
+      <Button disabled={!canSearch} aria-label={searchLabel}><Icon name="search"/><span>{searchLabel}</span></Button>
+    </form>
+    <div className="search-options">
+      {focused && <Button ref={back} variant="ghost" size="sm" onClick={leaveSource}>
+        <Icon name="chevron-left"/>返回全部来源
+      </Button>}
+      {!batch && enabled && enabled.length > 0 && <details key={category}>
+        <summary>已启用 {enabled.length} 个{categories[category]}数据源<Icon name="chevron-down" size={14}/></summary>
         {enabled.map(source => source.name).join('、')}
       </details>}
-      {enabled?.some(source => source.discover) && !focused && <Button size="sm" variant="outline" disabled={pending > 0 && !submitted} onClick={() => {
-        setKeyword(''); setSubmitted(''); setSingleSourceQuery(false); setBatch(count => count + 1);
-      }}>发现游戏</Button>}
-      {notice}{enabled?.length === 0 && <span>{categories[category]}未启用搜索源，请在「{available?.length ? '数据源设置' : '设置 → 数据源管理'}」中启用来源。</span>}
-      <Button className="ml-auto" size="sm" variant="link" onClick={() => manual(category, keyword.trim())}>手动收藏</Button>
+      {notice}
+      {enabled?.length === 0 && <span>{categories[category]}未启用搜索源，请在「{available?.length ? '数据源设置' : '设置 → 数据源管理'}」中启用来源。</span>}
+      <div className="search-actions">
+        {enabled?.some(source => source.discover) && !focused && <Button size="sm" variant="secondary"
+          disabled={pending > 0 && !submitted} onClick={() => {
+            setKeyword(''); setSubmitted(''); setSingleSourceQuery(false); setBatch(count => count + 1);
+          }}><Icon name="game"/>发现游戏</Button>}
+        <Button size="sm" variant="ghost" onClick={() => manual(category, keyword.trim())}><Icon name="plus"/>手动收藏</Button>
+      </div>
     </div>
     {batch > 0 && enabled?.filter(source => (submitted || source.discover) && (!singleSourceQuery || !focused || source.id === focused.id)).map(source =>
       <SourceResults key={`${batch}:${source.id}`} source={source} category={category} keyword={submitted} setPending={setPending}
@@ -126,19 +174,20 @@ function SavedRefreshableResult({card,workId,reloadLibrary,disabled,children}: {
 function SourceResults({category,source,keyword,rows,libraryReady,openCandidate,openWork,collected,reloadLibrary,setPending,visible,expanded,enterSource}: Omit<Props,'preferences'|'manual'> & {
   source:Source; keyword:string; setPending:Dispatch<SetStateAction<number>>; visible:boolean; expanded:boolean; enterSource:(id:string)=>void;
 }) {
+  const setMenu = useContext(MenuActions);
   const grid = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(1);
   const [request, setRequest] = useState<{offset:number} | null>({offset:0});
   const [{cards,next,skipped,error}, setResults] = useState<Page & {error:string}>({cards:[],next:null,skipped:0,error:''});
   useLayoutEffect(() => {
     const element = grid.current;
-    if (!element || expanded) return;
+    if (!element) return;
     const measure = () => setColumns(getComputedStyle(element).gridTemplateColumns.split(' ').length);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [visible,expanded]);
+  }, [visible]);
   useEffect(() => {
     if (!visible || !request) return;
     setPending(count => count + 1);
@@ -172,21 +221,59 @@ function SourceResults({category,source,keyword,rows,libraryReady,openCandidate,
   }
   if (!visible) return null;
   const saved = new Map(rows.filter(row => row.category === category && row.source_id === source.id).map(row => [row.external_id,row]));
-  return <section aria-label={`${source.name} 搜索结果`} className="mt-5"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-baseline gap-2 text-lg font-semibold"><span>{source.name}</span>{cards.length > 0 && <small className="text-xs font-normal text-muted-foreground">已载入 {cards.length} 项</small>}</h2>
-      {!expanded && <Button id={`view-source-${source.id}`} variant="outline" size="sm" aria-label={`查看 ${source.name} 全部结果`} onClick={() => enterSource(source.id)}>查看此来源</Button>}</div>
-      <div className="shelf-works search-grid" ref={grid}>{(expanded ? cards : cards.slice(0,columns)).map(card => {
+  function resultMenu(card: Card, row?: Row) {
+    if (!libraryReady) return;
+    const items: MenuAction[] = [];
+    if (row) {
+      const open = (action?: WorkAction) => openWork(row.work_id, undefined, action);
+      items.push({label:'我的记录', run:() => open()}, {label:'作品资料', run:() => open('info')});
+      if (row.active) items.push({label:row.unit && row.mode !== 'off' ? '记录进度' : '进度设置', run:() => open('progress')});
+      items.push({label:'写感想', run:() => open('note')}, {label:'记录设置', run:() => open('more')});
+    } else {
+      items.push({label:'查看资料并收藏', run:() => select(card)});
+    }
+    if (!expanded) items.push({label:'查看此来源', separatorBefore:true, run:() => enterSource(source.id)});
+    setMenu(items);
+  }
+  return <section aria-label={`${source.name} 搜索结果`} className="search-results">
+    <header>
+      <h2>{source.name}</h2>
+      {cards.length > 0 && <span className="tnum">已载入 {cards.length} 项</span>}
+      {!expanded && <Button id={`view-source-${source.id}`} variant="link" size="sm"
+        aria-label={`查看 ${source.name} 全部结果`} onClick={() => enterSource(source.id)}>
+        查看此来源<Icon name="chevron-right"/>
+      </Button>}
+    </header>
+    <div className="search-grid" ref={grid}>
+      {request && !cards.length && Array.from({length:columns}, (_, index) =>
+        <span key={index} className="search-placeholder" aria-hidden="true"/>
+      )}
+      {(expanded ? cards : cards.slice(0,columns)).map(card => {
         const row = saved.get(card.external_id);
         const localCover = row?.cover_key ? {workId:row.work_id} : null;
         const asset = !row && libraryReady && card.has_cover ? {sourceRef:card.source_ref} : localCover;
-        const result = <button type="button" className="shelf-card" key={card.source_ref} disabled={!libraryReady} onClick={() => select(card,row?.work_id)}>
-          <Cover lazy={isAndroid} entry={row ?? card} asset={asset}/><span className="shelf-caption"><strong>{card.title}</strong>
-          {card.version_hint && <span>{card.version_hint}</span>}{row && <span className="pass-label">已收藏</span>}</span></button>;
-        return (source.id === 'weread' || source.id === 'qidian') && row ? <SavedRefreshableResult key={card.source_ref} card={card} workId={row.work_id} reloadLibrary={reloadLibrary} disabled={!libraryReady}>{result}</SavedRefreshableResult> : result;
-      })}</div>
-      {skipped > 0 && <p className="mt-3 text-sm">已跳过 {skipped} 条无效结果。</p>}
-      {request && <p role="status" className="py-3">正在搜索…</p>}
-      {!request && error && <p role="alert" className="py-3">{error} {next !== null && <Button variant="outline" onClick={() => setRequest({offset:next})}>重试 {source.name}</Button>}</p>}
-      {!error && !request && !cards.length && <p role="status" className="py-3">{next === null ? '没有找到作品，可以换个关键词或手动收藏。' : '本页没有可展示的作品。'}</p>}
-      {expanded && !error && next !== null && <Button variant="outline" className="mt-3" aria-disabled={!!request} onClick={() => {if (!request) setRequest({offset:next});}}>获取更多</Button>}
-    </section>;
+        const result = <button type="button" className="shelf-card" key={card.source_ref} disabled={!libraryReady}
+          onClick={() => select(card,row?.work_id)} onContextMenu={() => resultMenu(card,row)}>
+          <Cover lazy={isAndroid} entry={row ?? card} asset={asset}/>
+          <span className="search-caption">
+            <strong>{card.title}</strong>
+            {card.version_hint && <span>{card.version_hint}</span>}
+            {row && <span className="search-collected"><Icon name="check" size={14}/>已收藏</span>}
+          </span>
+        </button>;
+        return (source.id === 'weread' || source.id === 'qidian') && row
+          ? <SavedRefreshableResult key={card.source_ref} card={card} workId={row.work_id} reloadLibrary={reloadLibrary} disabled={!libraryReady}>{result}</SavedRefreshableResult>
+          : result;
+      })}
+    </div>
+    {skipped > 0 && <p className="tnum">已跳过 {skipped} 条无效结果。</p>}
+    {request && <p role="status">正在搜索…</p>}
+    {!request && error && <div role="alert" className="search-error">
+      <span>{error}</span>
+      {next !== null && <Button variant="outline" size="sm" onClick={() => setRequest({offset:next})}><Icon name="refresh"/>重试 {source.name}</Button>}
+    </div>}
+    {!error && !request && !cards.length && <p role="status">{next === null ? '没有找到作品，可以换个关键词或手动收藏。' : '本页没有可展示的作品。'}</p>}
+    {expanded && !error && next !== null && <Button variant="secondary" className="search-more" aria-disabled={!!request}
+      onClick={() => {if (!request) setRequest({offset:next});}}>获取更多</Button>}
+  </section>;
 }

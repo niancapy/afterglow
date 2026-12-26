@@ -2,10 +2,12 @@ import { useRef, useState, type FormEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
+import { Select } from './components/ui/select';
+import { GroupedCard, GroupedRow } from './components/ui/grouped-card';
 import { cancelEditor, revealDialogError } from './dialog';
 import { isAndroid } from './platform';
 
-export const fieldStyle = 'h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+export const fieldStyle = 'h-9 min-w-0 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-[var(--surface-elevated)] px-3 text-[length:var(--text-callout)] font-medium text-foreground shadow-[var(--shadow-control)] outline-none hover:bg-[var(--fill-subtle)] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 
 export const categories = { book: '书籍', screen: '影视', game: '游戏' };
 export type Category = keyof typeof categories;
@@ -17,14 +19,17 @@ export const categoryTerms = {
 
 function TimeField({ name, label }: { name: string; label: string }) {
   const [mode, setMode] = useState('now');
-  return <fieldset className="grid gap-2"><legend className="mb-1 text-sm font-medium">{label}</legend>
-    <select aria-label={`${label}精度`} className={fieldStyle} name={name} value={mode} onChange={event => setMode(event.target.value)}>
-      <option value="now">提交时刻</option><option value="instant">指定时刻（本机时间）</option>
-      <option value="date">仅上海日期</option><option value="unknown">未知</option>
-    </select>
-    {(mode === 'instant' || mode === 'date') && <Input key={mode} aria-label={label} name={`${name}-value`} required
-      type={mode === 'date' ? 'date' : 'datetime-local'} step={mode === 'instant' ? '0.001' : undefined} />}
-  </fieldset>;
+  return <GroupedRow>
+    <fieldset className="collect-time">
+      <legend>{label}</legend>
+      <Select aria-label={`${label}精度`} name={name} value={mode} onChange={event => setMode(event.target.value)}>
+        <option value="now">提交时刻</option><option value="instant">指定时刻（本机时间）</option>
+        <option value="date">仅上海日期</option><option value="unknown">未知</option>
+      </Select>
+      {(mode === 'instant' || mode === 'date') && <Input key={mode} className="tnum" aria-label={label}
+        name={`${name}-value`} required type={mode === 'date' ? 'date' : 'datetime-local'} step={mode === 'instant' ? '0.001' : undefined}/>}
+    </fieldset>
+  </GroupedRow>;
 }
 
 function timeValue(data: FormData, name: string, now: number) {
@@ -65,16 +70,29 @@ export function CollectForm({ initial, initialTitle, saved, cancel }: {
   return <form className="collect-form" onSubmit={submit} aria-label="手动收藏" aria-busy={busy}
     data-draft={category !== initial || state !== 'wanted' ? '手动收藏' : undefined}>
     <fieldset disabled={busy} className="grid gap-4">
-      <label className="grid gap-1.5 text-sm font-medium">标题<Input data-autofocus data-draft="手动收藏" ref={title} defaultValue={initialTitle} required placeholder="输入作品名称" /></label>
-      <div className="grid grid-cols-2 gap-4"><label className="grid gap-1.5 text-sm font-medium">类别
-        <select className={fieldStyle} value={category} onChange={event => setCategory(event.target.value as Category)}>
-          {Object.entries(categories).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-        </select></label><label className="grid gap-1.5 text-sm font-medium">状态
-        <select className={fieldStyle} value={state} onChange={event => setState(event.target.value)}>
-          {['wanted', 'active', 'completed'].map((value, index) => <option key={value} value={value}>{categoryTerms[category].states[index]}</option>)}
-        </select></label></div>
-      {state !== 'wanted' && <TimeField name="start" label="开始时间" />}
-      {state === 'completed' && <TimeField name="finish" label="完成时间" />}
+      <GroupedCard>
+        <GroupedRow>
+          <label>标题
+            <Input data-autofocus data-draft="手动收藏" ref={title} defaultValue={initialTitle} required placeholder="输入作品名称"/>
+          </label>
+        </GroupedRow>
+        <GroupedRow>
+          <label>类别
+            <Select value={category} onChange={event => setCategory(event.target.value as Category)}>
+              {Object.entries(categories).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+            </Select>
+          </label>
+          <label>状态
+            <Select value={state} onChange={event => setState(event.target.value)}>
+              {['wanted', 'active', 'completed'].map((value, index) => <option key={value} value={value}>{categoryTerms[category].states[index]}</option>)}
+            </Select>
+          </label>
+        </GroupedRow>
+      </GroupedCard>
+      {state !== 'wanted' && <GroupedCard>
+        <TimeField name="start" label="开始时间"/>
+        {state === 'completed' && <TimeField name="finish" label="完成时间"/>}
+      </GroupedCard>}
       {error && <p role="alert" ref={revealDialogError} className="text-sm text-destructive">{error}</p>}
       <div className="dialog-actions flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={isAndroid ? cancelEditor : cancel}>取消</Button>
