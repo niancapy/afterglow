@@ -145,6 +145,81 @@ fn request_bytes(source: &str, proxy: Proxy, mut url: Url, mut body: Option<&[u8
     Err("来源重定向次数超限".into())
 }
 
+// 用户收藏同步只接受由适配器构造的公开页或固定网关，双端均禁用代理和重定向。
+impl crate::external_sync::Remote<'_> {
+    pub(crate) fn client() -> Result<reqwest::blocking::Client, String> {
+        reqwest::blocking::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .timeout(Duration::from_secs(20))
+            .user_agent(concat!("Afterglow/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|_| "无法初始化导入网络连接".into())
+    }
+
+    pub(crate) fn request(&self, client: &reqwest::blocking::Client) -> Result<reqwest::blocking::Request, String> {
+        use reqwest::header::{ACCEPT, CONTENT_TYPE};
+        match self {
+            Self::Gateway(key, body) => client
+                .post("https://i.weread.qq.com/api/agent/gateway")
+                .bearer_auth(key)
+                .header(ACCEPT, "application/json")
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.to_string()),
+            Self::Public(page) => client.get(page.url().clone())
+                .header(ACCEPT, "text/html, application/rss+xml, application/xml, text/xml"),
+        }.build().map_err(|_| "导入请求无效".into())
+    }
+
+    pub(crate) fn send(&self, client: &reqwest::blocking::Client) -> Result<Vec<u8>, String> {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let response = client.execute(self.request(client)?)
+            .map_err(|e| if e.is_timeout() {"导入请求超时"} else {"导入网络请求失败"})?;
+        self.read(response, deadline)
+    }
+
+    pub(crate) fn read(&self, mut response: reqwest::blocking::Response, deadline: Instant) -> Result<Vec<u8>, String> {
+        use std::io::Read;
+        let status = u32::from(response.status().as_u16());
+        let source = match self {
+            Self::Gateway(..) => "weread",
+            Self::Public(_) => "douban",
+        };
+        if !(200..300).contains(&status) {
+            let wait = response.headers().get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .filter(|s| s.parse::<u32>().is_ok() || valid_http_date(s));
+            return Err(match (source, status) {
+                ("weread", 401) => "微信读书凭据未通过验证，请在设置中重新配置".into(),
+                ("weread", 403) => "微信读书拒绝访问，请核对授权或稍后再试".into(),
+                ("douban", 300..=399 | 401 | 403 | 418 | 429) => crate::external_sync::RESTRICTED.into(),
+                ("douban", 404) => "地址不可用，请核对豆瓣 ID 和公开范围".into(),
+                (_, 300..=399) => "已拒绝导入请求重定向".into(),
+                _ => status_error(source, status, wait),
+            });
+        }
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 16384];
+        loop {
+            let n = response.read(&mut chunk).map_err(|_| "读取导入响应失败")?;
+            if Instant::now() >= deadline {return Err("导入请求超时".into())}
+            if n == 0 {return Ok(bytes)}
+            append_response(&mut bytes, &chunk[..n], false)?;
+        }
+    }
+}
+
+fn valid_http_date(raw: &str) -> bool {
+    let parts = raw.split(' ').collect::<Vec<_>>();
+    raw.len() == 29 && matches!(parts.as_slice(),
+        ["Mon,"|"Tue,"|"Wed,"|"Thu,"|"Fri,"|"Sat,"|"Sun,", day,
+         "Jan"|"Feb"|"Mar"|"Apr"|"May"|"Jun"|"Jul"|"Aug"|"Sep"|"Oct"|"Nov"|"Dec",
+         year, time, "GMT"] if day.len()==2 && year.len()==4 && time.len()==8
+            && day.bytes().chain(year.bytes()).all(|b| b.is_ascii_digit())
+            && time.bytes().enumerate().all(|(i,b)| if i==2 || i==5 {b==b':'} else {b.is_ascii_digit()}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

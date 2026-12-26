@@ -2,6 +2,8 @@ use afterglow_store::{ManualState, ProgressChoice, json::Library};
 use rusqlite::Connection;
 use tauri::State;
 mod backup;
+mod csv_io;
+mod external_sync;
 mod sources;
 mod statistics;
 mod settings;
@@ -188,23 +190,35 @@ fn library_snapshot(db: &Connection, work_id: Option<i64>) -> rusqlite::Result<V
         r.round_order, CASE WHEN r.round_id IS NOT NULL THEN
             1+(SELECT COUNT(*) FROM rounds WHERE work_id=w.work_id AND outcome='completed' AND round_order<r.round_order) END,
         note.occurred_at_ms, CASE WHEN ?1 IS NOT NULL THEN json_extract(w.source_snapshot_json,'$.facts') END,w.archived_at_ms IS NOT NULL AND r.outcome IS NOT 'completed'
-        ,CASE WHEN ?1 IS NOT NULL THEN json_array(w.creation_request_id,w.source_id,w.category,w.external_id,w.created_at_ms) END,w.source_name
+        ,CASE WHEN ?1 IS NOT NULL THEN json_array(w.creation_request_id,w.source_id,w.category,w.external_id,w.created_at_ms) END,w.source_name,w.manual_details_json
         FROM works w LEFT JOIN rounds r ON r.round_id=(SELECT round_id FROM rounds WHERE work_id=w.work_id ORDER BY round_order DESC LIMIT 1)
         LEFT JOIN events note ON note.event_id=
             (SELECT event_id FROM events WHERE work_id=w.work_id AND kind='note' ORDER BY event_order DESC LIMIT 1)
         WHERE ?1 IS NULL OR w.work_id=?1 ORDER BY w.created_at_ms DESC,w.work_id DESC")?;
-    let mut rows = query.query_map([work_id], |row| Ok(LibraryRow {
-        work_id: row.get(0)?, category: row.get(1)?, title: row.get(2)?, outcome: row.get(3)?,
-        round_id: row.get(4)?, mode: row.get(5)?, active: row.get(6)?, latest_note: row.get(7)?,
-        unit: row.get(8)?, target_scaled: row.get(9)?, position_scaled: row.get(10)?,
-        cover_key: row.get(11)?, version_hint: row.get(12)?, source_id: row.get(13)?, external_id: row.get(14)?,
-        summary: row.get(15)?, round_order: row.get(16)?, pass_number: row.get(17)?, latest_note_at_ms: row.get(18)?,
-        archived: row.get(20)?, identity: row.get(21)?, source_name: row.get(22)?, completions: Vec::new(),
-        facts: match row.get::<_,Option<String>>(19)? {
-            Some(json) => serde_json::from_str(&json).map_err(|error| rusqlite::Error::FromSqlConversionFailure(19,rusqlite::types::Type::Text,Box::new(error)))?,
-            None => Vec::new(),
-        },
-    }))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut rows = query.query_map([work_id], |row| {
+        let mut entry = LibraryRow {
+            work_id: row.get(0)?, category: row.get(1)?, title: row.get(2)?, outcome: row.get(3)?,
+            round_id: row.get(4)?, mode: row.get(5)?, active: row.get(6)?, latest_note: row.get(7)?,
+            unit: row.get(8)?, target_scaled: row.get(9)?, position_scaled: row.get(10)?,
+            cover_key: row.get(11)?, version_hint: row.get(12)?, source_id: row.get(13)?, external_id: row.get(14)?,
+            summary: row.get(15)?, round_order: row.get(16)?, pass_number: row.get(17)?, latest_note_at_ms: row.get(18)?,
+            archived: row.get(20)?, identity: row.get(21)?, source_name: row.get(22)?, completions: Vec::new(),
+            facts: match row.get::<_,Option<String>>(19)? {
+                Some(json) => serde_json::from_str(&json).map_err(|error| rusqlite::Error::FromSqlConversionFailure(19,rusqlite::types::Type::Text,Box::new(error)))?,
+                None => Vec::new(),
+            },
+        };
+        if let Some(details) = row.get::<_,Option<String>>(23)? {
+            let invalid = |error| rusqlite::Error::FromSqlConversionFailure(23, rusqlite::types::Type::Text, Box::new(error));
+            let value = serde_json::from_str(&details).map_err(invalid)?;
+            if let Some(info) = afterglow_store::import::project_eryou(&entry.category, &value) {
+                entry.version_hint = info.version_hint;
+                entry.summary = info.summary;
+                entry.facts = serde_json::from_value(serde_json::json!(info.facts)).map_err(invalid)?;
+            }
+        }
+        Ok(entry)
+    })?.collect::<rusqlite::Result<Vec<_>>>()?;
     let mut by_work: std::collections::HashMap<_,_> = rows.iter_mut().map(|row| (row.work_id, &mut row.completions)).collect();
     let mut history = db.prepare("SELECT r.work_id,r.round_id,ROW_NUMBER() OVER (PARTITION BY r.work_id ORDER BY r.round_order),
         COALESCE(e.occurred_on,date(e.occurred_at_ms/1000.0,'unixepoch','+8 hours')),r.unit_label
@@ -352,6 +366,8 @@ pub fn run() -> std::io::Result<()> {
         .manage(update::UpdateRuntime::default());
     builder
         .manage(backup::Pending::default())
+        .manage(csv_io::CsvPending::default())
+        .manage(external_sync::ExternalImportPending::default())
         .manage(sources::Sources::default())
         .invoke_handler(tauri::generate_handler![collect, add_note, start_round, set_initial_goal, record_progress, save_game_record, change_progress, shelf_action, delete_work, list_library, get_work, get_round_timeline,
             sources::list_sources, sources::list_store_packages, sources::search_page, sources::get_source_detail, sources::collect_source, sources::read_source_cover, sources::refresh_weread, sources::refresh_qidian,
@@ -362,6 +378,9 @@ pub fn run() -> std::io::Result<()> {
             #[cfg(windows)] update::cancel_app_update_download,
             #[cfg(windows)] update::install_app_update,
             backup::export_backup, backup::preview_backup, backup::resolve_backup,
+            csv_io::preview_csv, csv_io::resolve_csv, csv_io::export_csv,
+            external_sync::weread_key_status, external_sync::save_weread_key, external_sync::clear_weread_key,
+            external_sync::preview_external_import, external_sync::confirm_external_import, external_sync::cancel_external_import,
             #[cfg(windows)] sources::twitch::plugin_credential_status,
             #[cfg(windows)] sources::twitch::save_plugin_credentials,
             #[cfg(windows)] sources::twitch::clear_plugin_credentials,
