@@ -7,7 +7,7 @@ import { GroupedCard, GroupedRow } from './components/ui/grouped-card';
 import { cancelEditor, revealDialogError } from './dialog';
 import { isAndroid } from './platform';
 
-export const fieldStyle = 'h-9 min-w-0 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-[var(--surface-elevated)] px-3 text-[length:var(--text-callout)] font-medium text-foreground shadow-[var(--shadow-control)] outline-none hover:bg-[var(--fill-subtle)] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+export const fieldStyle = 'h-9 min-w-0 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-[var(--surface-control)] px-3 text-[length:var(--text-callout)] font-medium text-foreground shadow-[var(--shadow-control)] outline-none hover:bg-[var(--surface-control-hover)] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
 
 export const categories = { book: '书籍', screen: '影视', game: '游戏' };
 export type Category = keyof typeof categories;

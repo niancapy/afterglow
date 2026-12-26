@@ -20,7 +20,7 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-[color:var(--semantic-destructive-foreground)] shadow-[var(--shadow-control)] hover:brightness-95 active:scale-[0.98] focus-visible:ring-destructive/40",
         outline:
-          "border border-[var(--border-input)] bg-[var(--surface-elevated)] text-foreground shadow-[var(--shadow-control)] hover:bg-[var(--fill-hover)] hover:border-[var(--separator-strong)] active:bg-[var(--fill-active)] active:scale-[0.98]",
+          "border border-[var(--border-input)] bg-[var(--surface-control)] text-foreground shadow-[var(--shadow-control)] hover:bg-[var(--surface-control-hover)] hover:border-[var(--separator-strong)] active:bg-[var(--fill-active)] active:scale-[0.98]",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[var(--fill-hover)] active:bg-[var(--fill-active)] active:scale-[0.98]",
         ghost:

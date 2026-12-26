@@ -20,7 +20,7 @@
 }
 
 .search-bar:focus-within {
-  background: var(--surface-elevated);
+  background: var(--surface-control);
   border-color: var(--accent-ring);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-ring) 16%, transparent);
 }

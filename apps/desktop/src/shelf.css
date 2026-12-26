@@ -149,7 +149,7 @@
 }
 
 .shelf-find input:focus-visible {
-  background: var(--surface-elevated);
+  background: var(--surface-control);
   border-color: var(--accent-ring);
 }
 
@@ -160,8 +160,8 @@
 
 .shelf-find kbd {
   pointer-events: none;
-  border: 1px solid var(--separator-strong);
-  background: var(--surface-elevated);
+  border: 1px solid var(--border-input);
+  background: var(--surface-control);
   color: var(--text-tertiary);
   padding: 0.0625rem 0.375rem;
   border-radius: var(--radius-xs);

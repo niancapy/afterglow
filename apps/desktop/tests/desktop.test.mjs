@@ -101,8 +101,12 @@ for (const [platform,options] of [['桌面',{viewport:{width:1440,height:900}}],
         getComputedStyle(el).backgroundColor,
         getComputedStyle(el.querySelector('.settings-hub')).color,
       ]);
-      const light = ['rgb(243, 240, 233)','rgb(30, 42, 58)'];
-      const dark = ['rgb(18, 17, 16)','rgb(242, 238, 230)'];
+      const light = platform === '桌面'
+        ? ['rgb(252, 252, 251)','rgb(28, 30, 34)']
+        : ['rgb(243, 240, 233)','rgb(30, 42, 58)'];
+      const dark = platform === '桌面'
+        ? ['rgb(22, 21, 20)','rgb(243, 241, 237)']
+        : ['rgb(18, 17, 16)','rgb(242, 238, 230)'];
       await open();
       for (const [label,theme,palette] of [['浅色纸页','light',light],['深色灯影','dark',dark],['跟随系统',null,light]]) {
         if (theme === 'dark') await page.emulateMedia({colorScheme:'light'});
@@ -1532,6 +1536,10 @@ test('侧栏折叠后悬停半秒提示全名，自绘标题栏控制窗口、�
     });
     await page.goto(origin);
     const checkTitleBarGeometry = async (label, expectBrandVisible) => {
+      await page.waitForFunction(() =>
+        Array.from(document.querySelectorAll('.title-bar, .title-bar *'))
+          .every(el => el.getAnimations().every(a => a.playState !== 'running'))
+      );
       const metrics = await page.evaluate(expectBrand => {
         const header = document.querySelector('.title-bar');
         const head = document.querySelector('.title-sidebar-head');

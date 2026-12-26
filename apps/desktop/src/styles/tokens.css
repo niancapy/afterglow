@@ -1,40 +1,48 @@
 /* ==========================================================================
-   Afterglow Design Tokens — Apple HIG × 温润纸书与落日余韵 (Operate Mode)
-   Layer 1: 三态主题（system / light / dark）、高对比度余晖令牌、材质、字阶、圆角、阴影、动效、层级
+   Afterglow Design Tokens — Dual-Platform Surface Architecture (Operate Mode)
+   Layer 1: Windows 桌面端（macOS Sequoia × 画廊中性素白三级层次）与
+            Android 移动端（温润纸页 / 深色灯影分组卡片体系）双端独立表面色阶
    ========================================================================== */
 
 :root {
-  /* --- Surface / 表面层级（Light：温润纸白） --- */
-  --surface-canvas: #fcfbf8;
-  --surface-grouped: #f3f0e9;
+  /* --- Desktop Light Surface / 桌面浅色：画廊素白 + 中性浅石内嵌面板（R-B ≤ 2，零发黄） --- */
+  --surface-canvas: #fcfcfb;
+  --surface-grouped: #fcfcfb;
+  --surface-card: #f6f6f5;
+  --surface-inset: #f6f6f5;
+  --surface-control: #ffffff;
+  --surface-control-hover: #f9f9f8;
   --surface-elevated: #ffffff;
-  --surface-sidebar: #f4f1ea;
-  --surface-translucent: rgba(244, 241, 234, 0.86);
-  --surface-translucent-canvas: rgba(252, 251, 248, 0.88);
-  --surface-muted: #f2efe8;
-  --surface-secondary: #e8edf3;
-  --surface-scrim: rgba(18, 26, 38, 0.36);
+  --surface-sidebar: #f5f5f4;
+  --surface-translucent: rgba(245, 245, 244, 0.94);
+  --surface-translucent-canvas: rgba(252, 252, 251, 0.9);
+  --surface-muted: #f0f0ee;
+  --surface-secondary: #eaedf2;
+  --surface-scrim: rgba(18, 20, 26, 0.34);
   --material-blur: blur(18px) saturate(140%);
 
-  /* --- Fill & Separator / 填充阶梯与发丝分割线 --- */
-  --fill-subtle: rgba(30, 42, 58, 0.04);
-  --fill-hover: rgba(30, 42, 58, 0.07);
-  --fill-active: rgba(30, 42, 58, 0.11);
-  --separator: rgba(30, 42, 58, 0.09);
-  --separator-strong: rgba(30, 42, 58, 0.16);
-  --border-input: rgba(30, 42, 58, 0.18);
+  /* --- Fill & Separator / 桌面中性发丝分割线与交互填充 --- */
+  --fill-subtle: rgba(24, 24, 27, 0.042);
+  --fill-row-hover: rgba(24, 24, 27, 0.035);
+  --fill-hover: rgba(24, 24, 27, 0.068);
+  --fill-active: rgba(24, 24, 27, 0.105);
+  --separator: rgba(24, 24, 27, 0.075);
+  --card-border: rgba(24, 24, 27, 0.065);
+  --card-separator: rgba(24, 24, 27, 0.065);
+  --separator-strong: rgba(24, 24, 27, 0.15);
+  --border-input: rgba(24, 24, 27, 0.11);
 
-  /* --- Text / 文字层级（正文与占位符对比度 ≥ 4.5:1） --- */
-  --text-primary: #1e2a3a;
-  --text-secondary: #566170;
-  --text-tertiary: #606976;
+  /* --- Text / 文字层级（在 #FCFCFB 与 #F6F6F5 上对比度均 ≥ 5.5:1） --- */
+  --text-primary: #1c1e22;
+  --text-secondary: #545861;
+  --text-tertiary: #5f636c;
 
-  /* --- Accent & Semantic / 品牌强调与语义状态 --- */
+  /* --- Accent & Semantic / 品牌强调与落日余晖语义状态 --- */
   --accent-primary: #1f334b;
   --accent-primary-foreground: #ffffff;
   --accent-primary-hover: #17273b;
   --accent-ember: #be4f28;
-  --accent-ember-tint: rgba(190, 79, 40, 0.1);
+  --accent-ember-tint: rgba(190, 79, 40, 0.09);
   --accent-ember-text: #9c3d1d;
   --accent-sunset: #e58a53;
   --accent-ring: #355d87;
@@ -42,15 +50,15 @@
   --semantic-destructive: #c5302b;
   --semantic-destructive-foreground: #ffffff;
   --semantic-success: #266c52;
-  --semantic-warning: #a96012;
+  --semantic-warning: #9c560f;
 
   /* --- Browser Surfaces / 选区、滚动条与窗口控件 --- */
-  --selection-bg: rgba(229, 138, 83, 0.28);
+  --selection-bg: rgba(229, 138, 83, 0.24);
   --window-close-hover-bg: rgba(197, 48, 43, 0.12);
   --window-close-active-bg: rgba(197, 48, 43, 0.2);
   --window-close-hover-fg: #a6221e;
-  --scrollbar-thumb: rgba(30, 42, 58, 0.2);
-  --scrollbar-thumb-hover: rgba(30, 42, 58, 0.34);
+  --scrollbar-thumb: rgba(24, 24, 27, 0.18);
+  --scrollbar-thumb-hover: rgba(24, 24, 27, 0.32);
 
   /* --- Typography / 跨端字体栈与固定 rem 字阶（1.125–1.2 步进） --- */
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
@@ -93,13 +101,13 @@
   --radius-xl: 18px;
   --radius-pill: 9999px;
 
-  /* --- Elevation / 柔和双层阴影 --- */
-  --shadow-control: 0 1px 2px rgba(24, 28, 36, 0.06), 0 0 0 1px rgba(30, 42, 58, 0.06);
-  --shadow-grouped-card: 0 1px 2px rgba(28, 22, 14, 0.03);
-  --shadow-card: 0 1px 2px rgba(28, 22, 14, 0.06), 0 4px 12px -4px rgba(28, 22, 14, 0.1);
-  --shadow-card-hover: 0 2px 6px rgba(28, 22, 14, 0.1), 0 12px 24px -8px rgba(28, 22, 14, 0.18);
-  --shadow-popover: 0 4px 14px -2px rgba(18, 26, 38, 0.14), 0 12px 28px -6px rgba(18, 26, 38, 0.16);
-  --shadow-dialog: 0 8px 24px -4px rgba(16, 24, 38, 0.16), 0 24px 64px -12px rgba(16, 24, 38, 0.26);
+  /* --- Elevation / 桌面零脏影内嵌面板 + 极轻控件微浮 + 柔和封面与弹窗阴影 --- */
+  --shadow-control: 0 1px 1px rgba(0, 0, 0, 0.03);
+  --shadow-grouped-card: none;
+  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.06), 0 4px 12px -4px rgba(24, 24, 27, 0.1);
+  --shadow-card-hover: 0 2px 6px rgba(24, 24, 27, 0.1), 0 12px 24px -8px rgba(24, 24, 27, 0.16);
+  --shadow-popover: 0 4px 14px -2px rgba(18, 20, 26, 0.12), 0 12px 28px -6px rgba(18, 20, 26, 0.14);
+  --shadow-dialog: 0 8px 24px -4px rgba(18, 20, 26, 0.14), 0 24px 64px -12px rgba(18, 20, 26, 0.24);
 
   /* --- Motion / 克制动效（150–240ms） --- */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -151,31 +159,38 @@
   --color-ring: var(--accent-ring);
 }
 
-/* --- System Dark Appearance / 灯下暖炭（theme = system 时跟随系统） --- */
+/* --- Desktop System Dark Appearance / 桌面深色统一色阶（theme = system 时跟随系统） --- */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
 
-    --surface-canvas: #161513;
-    --surface-grouped: #121110;
-    --surface-elevated: #22201d;
-    --surface-sidebar: #1d1b18;
-    --surface-translucent: rgba(29, 27, 24, 0.88);
-    --surface-translucent-canvas: rgba(22, 21, 19, 0.88);
-    --surface-muted: #262420;
+    --surface-canvas: #161514;
+    --surface-grouped: #161514;
+    --surface-card: #1f1e1c;
+    --surface-inset: #1f1e1c;
+    --surface-control: #282623;
+    --surface-control-hover: #302d2a;
+    --surface-elevated: #1a1917;
+    --surface-sidebar: #1c1b19;
+    --surface-translucent: rgba(28, 27, 25, 0.92);
+    --surface-translucent-canvas: rgba(22, 21, 20, 0.88);
+    --surface-muted: #262421;
     --surface-secondary: #28323e;
     --surface-scrim: rgba(0, 0, 0, 0.56);
 
-    --fill-subtle: rgba(242, 238, 230, 0.06);
-    --fill-hover: rgba(242, 238, 230, 0.1);
-    --fill-active: rgba(242, 238, 230, 0.15);
-    --separator: rgba(242, 238, 230, 0.1);
-    --separator-strong: rgba(242, 238, 230, 0.2);
-    --border-input: rgba(242, 238, 230, 0.2);
+    --fill-subtle: rgba(245, 242, 236, 0.055);
+    --fill-row-hover: rgba(245, 242, 236, 0.045);
+    --fill-hover: rgba(245, 242, 236, 0.09);
+    --fill-active: rgba(245, 242, 236, 0.14);
+    --separator: rgba(245, 242, 236, 0.085);
+    --card-border: rgba(245, 242, 236, 0.08);
+    --card-separator: rgba(245, 242, 236, 0.08);
+    --separator-strong: rgba(245, 242, 236, 0.18);
+    --border-input: rgba(245, 242, 236, 0.12);
 
-    --text-primary: #f2eee6;
-    --text-secondary: #b0a99f;
-    --text-tertiary: #958f86;
+    --text-primary: #f3f1ed;
+    --text-secondary: #b1aca4;
+    --text-tertiary: #99948c;
 
     --accent-primary: #8eb4dc;
     --accent-primary-foreground: #121a24;
@@ -195,10 +210,10 @@
     --window-close-hover-bg: rgba(240, 100, 93, 0.18);
     --window-close-active-bg: rgba(240, 100, 93, 0.28);
     --window-close-hover-fg: #ff8a84;
-    --scrollbar-thumb: rgba(242, 238, 230, 0.22);
-    --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
+    --scrollbar-thumb: rgba(245, 242, 236, 0.2);
+    --scrollbar-thumb-hover: rgba(245, 242, 236, 0.34);
 
-    --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(242, 238, 230, 0.08);
+    --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.24);
     --shadow-grouped-card: none;
     --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
     --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);
@@ -207,36 +222,43 @@
   }
 }
 
-/* --- Explicit Light Appearance / 显式锁定浅色纸页 --- */
+/* --- Desktop Explicit Light Appearance / 显式锁定桌面浅色 --- */
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --surface-canvas: #fcfbf8;
-  --surface-grouped: #f3f0e9;
+  --surface-canvas: #fcfcfb;
+  --surface-grouped: #fcfcfb;
+  --surface-card: #f6f6f5;
+  --surface-inset: #f6f6f5;
+  --surface-control: #ffffff;
+  --surface-control-hover: #f9f9f8;
   --surface-elevated: #ffffff;
-  --surface-sidebar: #f4f1ea;
-  --surface-translucent: rgba(244, 241, 234, 0.86);
-  --surface-translucent-canvas: rgba(252, 251, 248, 0.88);
-  --surface-muted: #f2efe8;
-  --surface-secondary: #e8edf3;
-  --surface-scrim: rgba(18, 26, 38, 0.36);
+  --surface-sidebar: #f5f5f4;
+  --surface-translucent: rgba(245, 245, 244, 0.94);
+  --surface-translucent-canvas: rgba(252, 252, 251, 0.9);
+  --surface-muted: #f0f0ee;
+  --surface-secondary: #eaedf2;
+  --surface-scrim: rgba(18, 20, 26, 0.34);
 
-  --fill-subtle: rgba(30, 42, 58, 0.04);
-  --fill-hover: rgba(30, 42, 58, 0.07);
-  --fill-active: rgba(30, 42, 58, 0.11);
-  --separator: rgba(30, 42, 58, 0.09);
-  --separator-strong: rgba(30, 42, 58, 0.16);
-  --border-input: rgba(30, 42, 58, 0.18);
+  --fill-subtle: rgba(24, 24, 27, 0.042);
+  --fill-row-hover: rgba(24, 24, 27, 0.035);
+  --fill-hover: rgba(24, 24, 27, 0.068);
+  --fill-active: rgba(24, 24, 27, 0.105);
+  --separator: rgba(24, 24, 27, 0.075);
+  --card-border: rgba(24, 24, 27, 0.065);
+  --card-separator: rgba(24, 24, 27, 0.065);
+  --separator-strong: rgba(24, 24, 27, 0.15);
+  --border-input: rgba(24, 24, 27, 0.11);
 
-  --text-primary: #1e2a3a;
-  --text-secondary: #566170;
-  --text-tertiary: #606976;
+  --text-primary: #1c1e22;
+  --text-secondary: #545861;
+  --text-tertiary: #5f636c;
 
   --accent-primary: #1f334b;
   --accent-primary-foreground: #ffffff;
   --accent-primary-hover: #17273b;
   --accent-ember: #be4f28;
-  --accent-ember-tint: rgba(190, 79, 40, 0.1);
+  --accent-ember-tint: rgba(190, 79, 40, 0.09);
   --accent-ember-text: #9c3d1d;
   --accent-sunset: #e58a53;
   --accent-ring: #355d87;
@@ -244,47 +266,54 @@
   --semantic-destructive: #c5302b;
   --semantic-destructive-foreground: #ffffff;
   --semantic-success: #266c52;
-  --semantic-warning: #a96012;
+  --semantic-warning: #9c560f;
 
-  --selection-bg: rgba(229, 138, 83, 0.28);
+  --selection-bg: rgba(229, 138, 83, 0.24);
   --window-close-hover-bg: rgba(197, 48, 43, 0.12);
   --window-close-active-bg: rgba(197, 48, 43, 0.2);
   --window-close-hover-fg: #a6221e;
-  --scrollbar-thumb: rgba(30, 42, 58, 0.2);
-  --scrollbar-thumb-hover: rgba(30, 42, 58, 0.34);
+  --scrollbar-thumb: rgba(24, 24, 27, 0.18);
+  --scrollbar-thumb-hover: rgba(24, 24, 27, 0.32);
 
-  --shadow-control: 0 1px 2px rgba(24, 28, 36, 0.06), 0 0 0 1px rgba(30, 42, 58, 0.06);
-  --shadow-grouped-card: 0 1px 2px rgba(28, 22, 14, 0.03);
-  --shadow-card: 0 1px 2px rgba(28, 22, 14, 0.06), 0 4px 12px -4px rgba(28, 22, 14, 0.1);
-  --shadow-card-hover: 0 2px 6px rgba(28, 22, 14, 0.1), 0 12px 24px -8px rgba(28, 22, 14, 0.18);
-  --shadow-popover: 0 4px 14px -2px rgba(18, 26, 38, 0.14), 0 12px 28px -6px rgba(18, 26, 38, 0.16);
-  --shadow-dialog: 0 8px 24px -4px rgba(16, 24, 38, 0.16), 0 24px 64px -12px rgba(16, 24, 38, 0.26);
+  --shadow-control: 0 1px 1px rgba(0, 0, 0, 0.03);
+  --shadow-grouped-card: none;
+  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.06), 0 4px 12px -4px rgba(24, 24, 27, 0.1);
+  --shadow-card-hover: 0 2px 6px rgba(24, 24, 27, 0.1), 0 12px 24px -8px rgba(24, 24, 27, 0.16);
+  --shadow-popover: 0 4px 14px -2px rgba(18, 20, 26, 0.12), 0 12px 28px -6px rgba(18, 20, 26, 0.14);
+  --shadow-dialog: 0 8px 24px -4px rgba(18, 20, 26, 0.14), 0 24px 64px -12px rgba(18, 20, 26, 0.24);
 }
 
-/* --- Explicit Dark Appearance / 显式锁定深色灯影 --- */
+/* --- Desktop Explicit Dark Appearance / 显式锁定桌面深色 --- */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --surface-canvas: #161513;
-  --surface-grouped: #121110;
-  --surface-elevated: #22201d;
-  --surface-sidebar: #1d1b18;
-  --surface-translucent: rgba(29, 27, 24, 0.88);
-  --surface-translucent-canvas: rgba(22, 21, 19, 0.88);
-  --surface-muted: #262420;
+  --surface-canvas: #161514;
+  --surface-grouped: #161514;
+  --surface-card: #1f1e1c;
+  --surface-inset: #1f1e1c;
+  --surface-control: #282623;
+  --surface-control-hover: #302d2a;
+  --surface-elevated: #1a1917;
+  --surface-sidebar: #1c1b19;
+  --surface-translucent: rgba(28, 27, 25, 0.92);
+  --surface-translucent-canvas: rgba(22, 21, 20, 0.88);
+  --surface-muted: #262421;
   --surface-secondary: #28323e;
   --surface-scrim: rgba(0, 0, 0, 0.56);
 
-  --fill-subtle: rgba(242, 238, 230, 0.06);
-  --fill-hover: rgba(242, 238, 230, 0.1);
-  --fill-active: rgba(242, 238, 230, 0.15);
-  --separator: rgba(242, 238, 230, 0.1);
-  --separator-strong: rgba(242, 238, 230, 0.2);
-  --border-input: rgba(242, 238, 230, 0.2);
+  --fill-subtle: rgba(245, 242, 236, 0.055);
+  --fill-row-hover: rgba(245, 242, 236, 0.045);
+  --fill-hover: rgba(245, 242, 236, 0.09);
+  --fill-active: rgba(245, 242, 236, 0.14);
+  --separator: rgba(245, 242, 236, 0.085);
+  --card-border: rgba(245, 242, 236, 0.08);
+  --card-separator: rgba(245, 242, 236, 0.08);
+  --separator-strong: rgba(245, 242, 236, 0.18);
+  --border-input: rgba(245, 242, 236, 0.12);
 
-  --text-primary: #f2eee6;
-  --text-secondary: #b0a99f;
-  --text-tertiary: #958f86;
+  --text-primary: #f3f1ed;
+  --text-secondary: #b1aca4;
+  --text-tertiary: #99948c;
 
   --accent-primary: #8eb4dc;
   --accent-primary-foreground: #121a24;
@@ -304,6 +333,145 @@
   --window-close-hover-bg: rgba(240, 100, 93, 0.18);
   --window-close-active-bg: rgba(240, 100, 93, 0.28);
   --window-close-hover-fg: #ff8a84;
+  --scrollbar-thumb: rgba(245, 242, 236, 0.2);
+  --scrollbar-thumb-hover: rgba(245, 242, 236, 0.34);
+
+  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-grouped-card: none;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
+  --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);
+  --shadow-popover: 0 6px 18px -2px rgba(0, 0, 0, 0.5), 0 16px 32px -6px rgba(0, 0, 0, 0.6);
+  --shadow-dialog: 0 10px 30px -4px rgba(0, 0, 0, 0.55), 0 28px 72px -12px rgba(0, 0, 0, 0.72);
+}
+
+/* ==========================================================================
+   Android Platform Preservation / 完整保留移动端温润纸页与深色灯影分组卡片体系
+   ========================================================================== */
+:root[data-platform='android'],
+:root[data-platform='android'][data-theme='light'] {
+  --surface-canvas: #fcfbf8;
+  --surface-grouped: #f3f0e9;
+  --surface-card: #ffffff;
+  --surface-inset: #f3f0e9;
+  --surface-control: #ffffff;
+  --surface-control-hover: rgba(30, 42, 58, 0.04);
+  --surface-elevated: #ffffff;
+  --surface-sidebar: #f4f1ea;
+  --surface-translucent: rgba(244, 241, 234, 0.86);
+  --surface-translucent-canvas: rgba(252, 251, 248, 0.88);
+  --surface-muted: #f2efe8;
+  --surface-secondary: #e8edf3;
+  --surface-scrim: rgba(18, 26, 38, 0.36);
+
+  --fill-subtle: rgba(30, 42, 58, 0.04);
+  --fill-row-hover: rgba(30, 42, 58, 0.04);
+  --fill-hover: rgba(30, 42, 58, 0.07);
+  --fill-active: rgba(30, 42, 58, 0.11);
+  --separator: rgba(30, 42, 58, 0.09);
+  --card-border: rgba(30, 42, 58, 0.09);
+  --card-separator: rgba(30, 42, 58, 0.09);
+  --separator-strong: rgba(30, 42, 58, 0.16);
+  --border-input: rgba(30, 42, 58, 0.18);
+
+  --text-primary: #1e2a3a;
+  --text-secondary: #566170;
+  --text-tertiary: #606976;
+
+  --accent-ember-tint: rgba(190, 79, 40, 0.1);
+  --semantic-warning: #a96012;
+  --selection-bg: rgba(229, 138, 83, 0.28);
+  --scrollbar-thumb: rgba(30, 42, 58, 0.2);
+  --scrollbar-thumb-hover: rgba(30, 42, 58, 0.34);
+
+  --shadow-control: 0 1px 2px rgba(24, 28, 36, 0.06), 0 0 0 1px rgba(30, 42, 58, 0.06);
+  --shadow-grouped-card: 0 1px 2px rgba(28, 22, 14, 0.03);
+  --shadow-card: 0 1px 2px rgba(28, 22, 14, 0.06), 0 4px 12px -4px rgba(28, 22, 14, 0.1);
+  --shadow-card-hover: 0 2px 6px rgba(28, 22, 14, 0.1), 0 12px 24px -8px rgba(28, 22, 14, 0.18);
+  --shadow-popover: 0 4px 14px -2px rgba(18, 26, 38, 0.14), 0 12px 28px -6px rgba(18, 26, 38, 0.16);
+  --shadow-dialog: 0 8px 24px -4px rgba(16, 24, 38, 0.16), 0 24px 64px -12px rgba(16, 24, 38, 0.26);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-platform='android']:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --surface-canvas: #161513;
+    --surface-grouped: #121110;
+    --surface-card: #22201d;
+    --surface-inset: #121110;
+    --surface-control: #22201d;
+    --surface-control-hover: rgba(242, 238, 230, 0.06);
+    --surface-elevated: #22201d;
+    --surface-sidebar: #1d1b18;
+    --surface-translucent: rgba(29, 27, 24, 0.88);
+    --surface-translucent-canvas: rgba(22, 21, 19, 0.88);
+    --surface-muted: #262420;
+    --surface-secondary: #28323e;
+    --surface-scrim: rgba(0, 0, 0, 0.56);
+
+    --fill-subtle: rgba(242, 238, 230, 0.06);
+    --fill-row-hover: rgba(242, 238, 230, 0.06);
+    --fill-hover: rgba(242, 238, 230, 0.1);
+    --fill-active: rgba(242, 238, 230, 0.15);
+    --separator: rgba(242, 238, 230, 0.1);
+    --card-border: rgba(242, 238, 230, 0.1);
+    --card-separator: rgba(242, 238, 230, 0.1);
+    --separator-strong: rgba(242, 238, 230, 0.2);
+    --border-input: rgba(242, 238, 230, 0.2);
+
+    --text-primary: #f2eee6;
+    --text-secondary: #b0a99f;
+    --text-tertiary: #958f86;
+
+    --accent-ember-tint: rgba(232, 130, 85, 0.15);
+    --semantic-warning: #e9a94b;
+    --selection-bg: rgba(232, 130, 85, 0.3);
+    --scrollbar-thumb: rgba(242, 238, 230, 0.22);
+    --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
+
+    --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(242, 238, 230, 0.08);
+    --shadow-grouped-card: none;
+    --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
+    --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);
+    --shadow-popover: 0 6px 18px -2px rgba(0, 0, 0, 0.5), 0 16px 32px -6px rgba(0, 0, 0, 0.6);
+    --shadow-dialog: 0 10px 30px -4px rgba(0, 0, 0, 0.55), 0 28px 72px -12px rgba(0, 0, 0, 0.72);
+  }
+}
+
+:root[data-platform='android'][data-theme='dark'] {
+  color-scheme: dark;
+
+  --surface-canvas: #161513;
+  --surface-grouped: #121110;
+  --surface-card: #22201d;
+  --surface-inset: #121110;
+  --surface-control: #22201d;
+  --surface-control-hover: rgba(242, 238, 230, 0.06);
+  --surface-elevated: #22201d;
+  --surface-sidebar: #1d1b18;
+  --surface-translucent: rgba(29, 27, 24, 0.88);
+  --surface-translucent-canvas: rgba(22, 21, 19, 0.88);
+  --surface-muted: #262420;
+  --surface-secondary: #28323e;
+  --surface-scrim: rgba(0, 0, 0, 0.56);
+
+  --fill-subtle: rgba(242, 238, 230, 0.06);
+  --fill-row-hover: rgba(242, 238, 230, 0.06);
+  --fill-hover: rgba(242, 238, 230, 0.1);
+  --fill-active: rgba(242, 238, 230, 0.15);
+  --separator: rgba(242, 238, 230, 0.1);
+  --card-border: rgba(242, 238, 230, 0.1);
+  --card-separator: rgba(242, 238, 230, 0.1);
+  --separator-strong: rgba(242, 238, 230, 0.2);
+  --border-input: rgba(242, 238, 230, 0.2);
+
+  --text-primary: #f2eee6;
+  --text-secondary: #b0a99f;
+  --text-tertiary: #958f86;
+
+  --accent-ember-tint: rgba(232, 130, 85, 0.15);
+  --semantic-warning: #e9a94b;
+  --selection-bg: rgba(232, 130, 85, 0.3);
   --scrollbar-thumb: rgba(242, 238, 230, 0.22);
   --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
 

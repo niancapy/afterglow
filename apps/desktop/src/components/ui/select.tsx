@@ -26,8 +26,8 @@ function Select({
         data-slot="select"
         data-size={size}
         className={cn(
-          "w-full min-w-0 appearance-none border border-[var(--border-input)] bg-[var(--surface-elevated)] font-medium text-foreground shadow-[var(--shadow-control)] transition-[border-color,background-color,box-shadow] duration-150 outline-none",
-          "hover:border-[var(--separator-strong)] hover:bg-[var(--fill-subtle)]",
+          "w-full min-w-0 appearance-none border border-[var(--border-input)] bg-[var(--surface-control)] font-medium text-foreground shadow-[var(--shadow-control)] transition-[border-color,background-color,box-shadow] duration-150 outline-none",
+          "hover:border-[var(--separator-strong)] hover:bg-[var(--surface-control-hover)]",
           "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25",
           "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
           "aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/25",

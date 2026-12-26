@@ -9,7 +9,7 @@ function Input({ className, type, ...props }: InputProps) {
       type={type}
       data-slot="input"
       className={cn(
-        "h-9 w-full min-w-0 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-[var(--surface-elevated)] px-3 py-1.5 text-[length:var(--text-callout)] text-foreground shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)] transition-[border-color,background-color,box-shadow] duration-150 outline-none",
+        "h-9 w-full min-w-0 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-[var(--surface-control)] px-3 py-1.5 text-[length:var(--text-callout)] text-foreground shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)] transition-[border-color,background-color,box-shadow] duration-150 outline-none",
         "file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-[length:var(--text-callout)] file:font-medium file:text-foreground",
         "placeholder:text-[color:var(--text-tertiary)]",
         "hover:border-[var(--separator-strong)]",

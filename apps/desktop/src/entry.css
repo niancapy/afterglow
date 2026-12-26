@@ -204,11 +204,11 @@
   opacity: 0.45;
 }
 
-/* 详情阅读区内卡片统一改用轻暖底槽 --surface-grouped + 1px 发丝线（零厚重投影） */
+/* 详情阅读区内卡片统一改用内嵌信息槽 --surface-inset + 1px 发丝线（零厚重投影） */
 .entry-reading [data-slot='grouped-card'],
 .entry-dialog .entry-menu {
-  background: var(--surface-grouped);
-  border: 1px solid var(--separator);
+  background: var(--surface-inset);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   box-shadow: none;
 }
@@ -533,7 +533,7 @@
   padding: 2px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-input);
-  background: var(--surface-elevated);
+  background: var(--surface-control);
   box-shadow: var(--shadow-control);
 }
 
@@ -736,8 +736,8 @@
 .entry-goal-hint {
   padding: 0.625rem 0.75rem;
   border-radius: var(--radius-sm);
-  background: var(--surface-grouped);
-  border: 1px solid var(--separator);
+  background: var(--surface-inset);
+  border: 1px solid var(--card-border);
   font-size: var(--text-footnote);
   line-height: var(--leading-footnote);
   color: var(--text-secondary);
@@ -805,7 +805,7 @@
   padding: 0.25rem 0.75rem;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-input);
-  background: var(--surface-elevated);
+  background: var(--surface-control);
   color: var(--text-primary);
   font-size: var(--text-callout);
   font-weight: var(--weight-medium);
@@ -818,12 +818,12 @@
 
 .game-chip:hover {
   border-color: var(--separator-strong);
-  background: var(--fill-hover);
+  background: var(--surface-control-hover);
 }
 
 .game-chip[data-checked='true'] {
   border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) 10%, var(--surface-elevated));
+  background: color-mix(in srgb, var(--accent-primary) 10%, var(--surface-control));
   color: var(--accent-primary);
   font-weight: var(--weight-semibold);
 }

@@ -101,8 +101,8 @@
    Shared UI Primitives: Inset Grouped List (ListGroup / ListRow / ListLinkRow)
    -------------------------------------------------------------------------- */
 [data-slot='list-card'] {
-  background: var(--surface-elevated);
-  border: 1px solid var(--separator);
+  background: var(--surface-card);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-grouped-card);
   overflow: hidden;
@@ -141,7 +141,7 @@ html[data-platform='android'] [data-slot='list-link-row'] {
   left: 1rem;
   right: 0;
   height: 1px;
-  background: var(--separator);
+  background: var(--card-separator);
   pointer-events: none;
 }
 
@@ -157,7 +157,7 @@ html[data-platform='android'] [data-slot='list-link-row'] {
 
 [data-slot='list-link-row']:hover:not(:disabled),
 [data-slot='list-row'][data-interactive='true']:hover:not([data-disabled='true']) {
-  background: var(--fill-subtle);
+  background: var(--fill-row-hover);
 }
 
 [data-slot='list-link-row']:active:not(:disabled),

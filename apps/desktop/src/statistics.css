@@ -9,8 +9,8 @@
 
 .statistics {
   --heat-0: var(--fill-subtle);
-  --heat-1: color-mix(in srgb, var(--surface-elevated) 74%, var(--accent-sunset) 26%);
-  --heat-2: color-mix(in srgb, var(--surface-elevated) 48%, var(--accent-sunset) 52%);
+  --heat-1: color-mix(in srgb, var(--surface-card) 74%, var(--accent-sunset) 26%);
+  --heat-2: color-mix(in srgb, var(--surface-card) 48%, var(--accent-sunset) 52%);
   --heat-3: var(--accent-ember);
   --heat-4: color-mix(in srgb, var(--accent-ember) 80%, var(--text-primary) 20%);
   display: grid;
@@ -26,8 +26,8 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .statistics {
     --heat-0: var(--fill-subtle);
-    --heat-1: color-mix(in srgb, var(--surface-elevated) 76%, var(--accent-ember) 24%);
-    --heat-2: color-mix(in srgb, var(--surface-elevated) 54%, var(--accent-ember) 46%);
+    --heat-1: color-mix(in srgb, var(--surface-card) 76%, var(--accent-ember) 24%);
+    --heat-2: color-mix(in srgb, var(--surface-card) 54%, var(--accent-ember) 46%);
     --heat-3: var(--accent-ember);
     --heat-4: var(--accent-sunset);
   }
@@ -35,16 +35,16 @@
 
 :root[data-theme='dark'] .statistics {
   --heat-0: var(--fill-subtle);
-  --heat-1: color-mix(in srgb, var(--surface-elevated) 76%, var(--accent-ember) 24%);
-  --heat-2: color-mix(in srgb, var(--surface-elevated) 54%, var(--accent-ember) 46%);
+  --heat-1: color-mix(in srgb, var(--surface-card) 76%, var(--accent-ember) 24%);
+  --heat-2: color-mix(in srgb, var(--surface-card) 54%, var(--accent-ember) 46%);
   --heat-3: var(--accent-ember);
   --heat-4: var(--accent-sunset);
 }
 
-/* 统计卡片统一采用 14px 圆角、--surface-elevated、发丝描边与极轻分组微影 */
+/* 统计卡片统一采用 14px 圆角、--surface-card、发丝描边与平台适配阴影 */
 .statistics [data-slot='grouped-card'] {
-  background: var(--surface-elevated);
-  border: 1px solid var(--separator);
+  background: var(--surface-card);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-grouped-card);
 }
@@ -259,7 +259,7 @@
   left: -0.25rem;
   z-index: 1;
   align-self: stretch;
-  background: var(--surface-elevated);
+  background: var(--surface-card);
 }
 
 .weekday-label {
@@ -331,7 +331,7 @@
   height: 5px;
   border-radius: var(--radius-pill);
   background: var(--accent-ember);
-  outline: 1.5px solid var(--surface-elevated);
+  outline: 1.5px solid var(--surface-card);
 }
 
 @media (hover: hover) {
