@@ -34,7 +34,17 @@ Afterglow 采用「温润纸书与落日余韵 × Apple HIG 精密材质与秩�
 ### 样式分层与基础 UI 原语
 
 - **4 层样式入口（`apps/desktop/src/style.css`）**：按 `tailwindcss` → `styles/tokens.css` → `styles/base.css` → `styles/dialog.css` → `styles/shell.css` 固定顺序加载；各业务模块样式独立引用语义令牌，不重复硬编码色值或覆盖公共壳层。
-- **基础控件（`apps/desktop/src/components/ui/`）**：统一提供 `Button`、`Input`、`Select`、`Textarea`、`SegmentedControl`、`GroupedSection / GroupedCard / GroupedRow`（Inset Grouped List 容器原语）以及统一 `1.5–1.75px` 描边 SVG 的 `Icon` 体系（含窗口控制、侧栏折叠与四档布局图标）。
+- **基础控件（`apps/desktop/src/components/ui/` 与 `context-menu.tsx`）**：统一提供 `Button`、`Input`、`Select`、`Textarea`、`SegmentedControl`、`GroupedSection / GroupedCard / GroupedRow`（Inset Grouped List 容器原语）、统一 `1.5–1.75px` 描边 SVG 的 `Icon` 体系（含窗口控制、侧栏折叠与四档布局图标），以及桌面右键上下文菜单原语（`DesktopMenu` / `MenuActions` / `MenuAction`）。
+
+### 桌面右键上下文菜单（Apple HIG）
+
+- **视觉与材质（`.app-menu`）**：采用半透明抬升浮层（`blur(20px) saturate(160%)`）、发丝描边、柔和双层阴影与同心圆角（外圆角 `10px`、内边距 `4px`、菜单项圆角 `6px`）；高亮项采用品牌墨蓝胶囊，危险项使用 `--semantic-destructive`，分组间用发丝分割线隔开，完整适配 Light / Dark 双外观、`prefers-reduced-motion` 与高对比度模式。
+- **行为与焦点契约**：
+  - 仅在桌面端启用，Android 端直接透传子元素不挂载菜单。
+  - 支持右键与键盘 `Shift + F10` 唤起，菜单可访问名为「快捷操作」，自动碰撞避让视口边界，外部点击或滚轮立即关闭。
+  - 普通文本输入框提供「剪切 / 复制 / 粘贴 / 全选」，密码框仅提供「粘贴 / 全选」；非输入区有文字选区时在首位追加「复制所选文字」。
+  - 弹窗内菜单 Portal 挂至最近 `<dialog>`，首次按 `Esc` 仅收起菜单并回焦原触发控件（`preventScroll: true`），再次按 `Esc` 才关闭弹窗；点击菜单项先回焦再执行。
+  - 菜单项按「页面背景 → 弹窗默认关闭 → 卡片/条目专属动作 → 输入框/选区」逐层覆盖，各页面背景按当前视图提供对应快捷导航与操作入口。
 
 ## 书架第一眼能读到什么
 

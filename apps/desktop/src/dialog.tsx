@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject, type ReactNode } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject, type ReactNode } from 'react';
 import { Button } from './components/ui/button';
 import { Icon } from './components/ui/icon';
+import { MenuActions } from './context-menu';
 import { isAndroid } from './platform';
 
 export function revealDialogError(element: HTMLElement | null) {
@@ -22,6 +23,7 @@ export function DiscardDialog({draft, keep, discard}: {draft:string; keep:()=>vo
 
 export function Dialog({title, close, children, entry = false, fallbackFocus}: {fallbackFocus?: RefObject<HTMLButtonElement|null>; title: string; close: () => void; children: ReactNode; entry?: boolean}) {
   const ref = useRef<HTMLDialogElement>(null);
+  const setMenu = useContext(MenuActions);
   const [draft, setDraft] = useState('');
   const label = useId();
   useLayoutEffect(() => {
@@ -56,6 +58,7 @@ export function Dialog({title, close, children, entry = false, fallbackFocus}: {
   }
   return <dialog ref={ref} className={`app-dialog${entry ? ' entry-dialog' : ''}`}
     aria-label={entry ? title : undefined} aria-labelledby={entry ? undefined : label}
+    onContextMenuCapture={() => setMenu([{label:'关闭', run:dismiss}])}
     onCancel={event => {event.preventDefault(); event.stopPropagation(); dismiss();}}
     onKeyDown={event => {
       if ((event.target as HTMLElement).closest('dialog') !== event.currentTarget) return;

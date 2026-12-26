@@ -2,10 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { Tooltip } from 'radix-ui';
 import { createRoot } from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
-import { categories, CollectForm, type Category } from './collect';
+import { categories, categoryTerms, CollectForm, type Category } from './collect';
 import { Button } from './components/ui/button';
 import { Icon, type IconName } from './components/ui/icon';
 import { SegmentedControl } from './components/ui/segmented-control';
+import { DesktopMenu, type MenuAction } from './context-menu';
 import { Dialog } from './dialog';
 import { WorkDialog, type Row, type CandidatePanel, type CompletedPass } from './work-dialog';
 import { Search } from './search';
@@ -37,7 +38,9 @@ function watchWidth(notify: () => void) {
   return () => narrowWindow.removeEventListener('change', notify);
 }
 type Page = keyof typeof pages;
-type Overlay = {manual: Category; initialTitle?: string} | 'sources' | {workId: number; joined?: boolean; pass?: CompletedPass} | CandidatePanel;
+type WorkAction = 'info' | 'note' | 'progress' | 'more';
+type Overlay = {manual: Category; initialTitle?: string} | 'sources' | {workId: number; joined?: boolean; pass?: CompletedPass; action?: WorkAction} | CandidatePanel;
+const settingsSections: readonly SettingsSection[] = ['布局设置', '数据源管理', '同步设置', '系统设置'];
 function App() {
   const update = useAppUpdate();
   const [showUpdate, setShowUpdate] = useState(false);
@@ -143,7 +146,7 @@ function App() {
     settingsTrigger.current?.focus({preventScroll:true});
   }, [operation]);
   const close = () => setOverlay(null);
-  const openWork = useCallback((workId: number, pass?: CompletedPass) => setOverlay({workId, pass}), []);
+  const openWork = useCallback((workId: number, pass?: CompletedPass, action?: WorkAction) => setOverlay({workId, pass, action}), []);
   const shelf = page in categories;
   useEffect(() => {
     if (!isAndroid) return;
@@ -161,9 +164,30 @@ function App() {
     return () => window.removeEventListener('afterglow-back', onBack);
   }, [inSettings, back, shelf, navigate, category]);
   const emptyShelf = !loading && !error && !rows.some(row => row.category === category);
+  const search = () => navigate('search');
+  const manual = () => setOverlay({manual:category});
+  const sources = () => setOverlay('sources');
+  const menu: MenuAction[] = [];
+  if (inSettings) {
+    menu.push({label:'返回之前页面', run:back, disabled:!!operation});
+    let firstSection = true;
+    for (const name of settingsSections) {
+      if (name !== section && settingsReady) {
+        menu.push({label:name, run:() => setSection(name), disabled:!!operation, separatorBefore:firstSection});
+        firstSection = false;
+      }
+    }
+  } else {
+    if (!shelf) menu.push({label:`返回${categoryTerms[category].collection}`, run:() => navigate(category)});
+    if (page !== 'search') menu.push({label:'搜索并加入', run:search});
+    if (shelf) menu.push({label:'手动收藏', run:manual}, {label:'刷新收藏', run:refresh, disabled:loading});
+    if (page === 'search') menu.push({label:'数据源设置', run:sources, disabled:!settingsReady});
+    if (page !== 'statistics') menu.push({label:'个人统计', run:() => navigate('statistics'), separatorBefore:true});
+    menu.push({label:'设置', run:openSettings, disabled:savingLayout, separatorBefore:page === 'statistics'});
+  }
   const collectActions = <div className="collect-actions">
-    {(!isAndroid || emptyShelf) && <Button onClick={() => navigate('search')}><Icon name="search"/>搜索并加入</Button>}
-    <Button variant={isAndroid && !emptyShelf ? 'default' : 'outline'} aria-label="手动收藏" onClick={() => setOverlay({manual:category})}>
+    {(!isAndroid || emptyShelf) && <Button onClick={search}><Icon name="search"/>搜索并加入</Button>}
+    <Button variant={isAndroid && !emptyShelf ? 'default' : 'outline'} aria-label="手动收藏" onClick={manual}>
       <Icon name="plus"/><span>手动收藏</span>
     </Button>
   </div>;
@@ -177,7 +201,7 @@ function App() {
       {collapsed && <Tooltip.Portal><Tooltip.Content className="sidebar-tooltip" side="top" sideOffset={6} collisionPadding={4}>{title}</Tooltip.Content></Tooltip.Portal>}
     </Tooltip.Root>;
   }
-  return <div className={isAndroid ? 'android-shell' : `desktop-shell${collapsed ? ' sidebar-collapsed' : ''}`}>
+  return <DesktopMenu actions={menu}><div className={isAndroid ? 'android-shell' : `desktop-shell${collapsed ? ' sidebar-collapsed' : ''}`}>
     {isAndroid ? <nav className="app-nav" aria-label="主导航">
       <button type="button" disabled={!!operation} aria-current={!inSettings && shelf ? 'page' : undefined} onClick={() => navigate(category)}><Icon name="book"/>收藏</button>
       <button type="button" disabled={!!operation} aria-current={!inSettings && page === 'search' ? 'page' : undefined} onClick={() => navigate('search')}><Icon name="search"/>搜索</button>
@@ -229,7 +253,7 @@ function App() {
         </label>}
         {isAndroid && collectActions}
       </div>}
-      {page === 'search' && <Button variant="outline" aria-haspopup="dialog" disabled={!settingsReady} onClick={() => setOverlay('sources')}><Icon name="settings"/>数据源设置</Button>}</header>
+      {page === 'search' && <Button variant="outline" aria-haspopup="dialog" disabled={!settingsReady} onClick={sources}><Icon name="settings"/>数据源设置</Button>}</header>
       {error && <p role="alert">{error} <Button variant="outline" onClick={refresh}>重试</Button></p>}
       {!error && issues.length > 0 && <div role="alert"><p>部分收藏无法读取，以下文件需要检查。</p><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul><Button variant="outline" onClick={refresh}>重新读取收藏</Button></div>}
       {shelf && layoutError && <p role="alert">{layoutError}</p>}
@@ -255,7 +279,8 @@ function App() {
     {inSettings && <main className="settings-workspace">{settingsError ? <p role="alert">{settingsError} <Button onClick={readPreferences}>重试</Button><Button onClick={back}>返回</Button></p>
       : settingsReady ? <Settings value={preferences} onChange={setPreferences} back={back} refresh={refresh} section={section} setSection={setSection}
           operation={operation} setOperation={setOperation} sync={sync} update={update}/> : <p role="status">正在读取设置…</p>}</main>}
+    {/* Stage 2C 在 WorkDialog 消费 action 后改为透传 overlay.action */}
     {overlay && typeof overlay === 'object' && !('manual' in overlay) && <WorkDialog close={close} saved={workSaved} timeZone={preferences.timeZone} joined={'joined' in overlay && !!overlay.joined} workId={'workId' in overlay ? overlay.workId : undefined} pass={'pass' in overlay ? overlay.pass : undefined} candidate={'content' in overlay ? overlay : undefined}/>}
-  </div>;
+  </div></DesktopMenu>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
