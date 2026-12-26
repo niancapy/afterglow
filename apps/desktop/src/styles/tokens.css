@@ -48,9 +48,11 @@
   --accent-ring: #355d87;
 
   --semantic-destructive: #c5302b;
+  --semantic-destructive-text: #a6221e;
   --semantic-destructive-foreground: #ffffff;
   --semantic-success: #266c52;
   --semantic-warning: #9c560f;
+  --semantic-warning-text: #8a4300;
 
   /* --- Browser Surfaces / 选区、滚动条与窗口控件 --- */
   --selection-bg: rgba(229, 138, 83, 0.24);
@@ -103,6 +105,7 @@
 
   /* --- Elevation / 桌面零脏影内嵌面板 + 极轻控件微浮 + 柔和封面与弹窗阴影 --- */
   --shadow-control: 0 1px 1px rgba(0, 0, 0, 0.03);
+  --shadow-segmented-active: 0 1px 1px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(24, 24, 27, 0.065);
   --shadow-grouped-card: none;
   --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.06), 0 4px 12px -4px rgba(24, 24, 27, 0.1);
   --shadow-card-hover: 0 2px 6px rgba(24, 24, 27, 0.1), 0 12px 24px -8px rgba(24, 24, 27, 0.16);
@@ -202,9 +205,11 @@
     --accent-ring: #7fa8d4;
 
     --semantic-destructive: #f0645d;
+    --semantic-destructive-text: #ff8a84;
     --semantic-destructive-foreground: #1c0c0b;
     --semantic-success: #52b788;
     --semantic-warning: #e9a94b;
+    --semantic-warning-text: #f2b866;
 
     --selection-bg: rgba(232, 130, 85, 0.3);
     --window-close-hover-bg: rgba(240, 100, 93, 0.18);
@@ -214,6 +219,7 @@
     --scrollbar-thumb-hover: rgba(245, 242, 236, 0.34);
 
     --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.24);
+    --shadow-segmented-active: 0 1px 2px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(245, 242, 236, 0.08);
     --shadow-grouped-card: none;
     --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
     --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);
@@ -264,9 +270,11 @@
   --accent-ring: #355d87;
 
   --semantic-destructive: #c5302b;
+  --semantic-destructive-text: #a6221e;
   --semantic-destructive-foreground: #ffffff;
   --semantic-success: #266c52;
   --semantic-warning: #9c560f;
+  --semantic-warning-text: #8a4300;
 
   --selection-bg: rgba(229, 138, 83, 0.24);
   --window-close-hover-bg: rgba(197, 48, 43, 0.12);
@@ -276,6 +284,7 @@
   --scrollbar-thumb-hover: rgba(24, 24, 27, 0.32);
 
   --shadow-control: 0 1px 1px rgba(0, 0, 0, 0.03);
+  --shadow-segmented-active: 0 1px 1px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(24, 24, 27, 0.065);
   --shadow-grouped-card: none;
   --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.06), 0 4px 12px -4px rgba(24, 24, 27, 0.1);
   --shadow-card-hover: 0 2px 6px rgba(24, 24, 27, 0.1), 0 12px 24px -8px rgba(24, 24, 27, 0.16);
@@ -325,9 +334,11 @@
   --accent-ring: #7fa8d4;
 
   --semantic-destructive: #f0645d;
+  --semantic-destructive-text: #ff8a84;
   --semantic-destructive-foreground: #1c0c0b;
   --semantic-success: #52b788;
   --semantic-warning: #e9a94b;
+  --semantic-warning-text: #f2b866;
 
   --selection-bg: rgba(232, 130, 85, 0.3);
   --window-close-hover-bg: rgba(240, 100, 93, 0.18);
@@ -337,6 +348,7 @@
   --scrollbar-thumb-hover: rgba(245, 242, 236, 0.34);
 
   --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-segmented-active: 0 1px 2px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(245, 242, 236, 0.08);
   --shadow-grouped-card: none;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
   --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);
@@ -378,12 +390,15 @@
   --text-tertiary: #606976;
 
   --accent-ember-tint: rgba(190, 79, 40, 0.1);
+  --semantic-destructive-text: #a6221e;
   --semantic-warning: #a96012;
+  --semantic-warning-text: #8a4300;
   --selection-bg: rgba(229, 138, 83, 0.28);
   --scrollbar-thumb: rgba(30, 42, 58, 0.2);
   --scrollbar-thumb-hover: rgba(30, 42, 58, 0.34);
 
   --shadow-control: 0 1px 2px rgba(24, 28, 36, 0.06), 0 0 0 1px rgba(30, 42, 58, 0.06);
+  --shadow-segmented-active: var(--shadow-control);
   --shadow-grouped-card: 0 1px 2px rgba(28, 22, 14, 0.03);
   --shadow-card: 0 1px 2px rgba(28, 22, 14, 0.06), 0 4px 12px -4px rgba(28, 22, 14, 0.1);
   --shadow-card-hover: 0 2px 6px rgba(28, 22, 14, 0.1), 0 12px 24px -8px rgba(28, 22, 14, 0.18);
@@ -424,12 +439,15 @@
     --text-tertiary: #958f86;
 
     --accent-ember-tint: rgba(232, 130, 85, 0.15);
+    --semantic-destructive-text: #ff8a84;
     --semantic-warning: #e9a94b;
+    --semantic-warning-text: #f2b866;
     --selection-bg: rgba(232, 130, 85, 0.3);
     --scrollbar-thumb: rgba(242, 238, 230, 0.22);
     --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
 
     --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(242, 238, 230, 0.08);
+    --shadow-segmented-active: var(--shadow-control);
     --shadow-grouped-card: none;
     --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
     --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);
@@ -470,12 +488,15 @@
   --text-tertiary: #958f86;
 
   --accent-ember-tint: rgba(232, 130, 85, 0.15);
+  --semantic-destructive-text: #ff8a84;
   --semantic-warning: #e9a94b;
+  --semantic-warning-text: #f2b866;
   --selection-bg: rgba(232, 130, 85, 0.3);
   --scrollbar-thumb: rgba(242, 238, 230, 0.22);
   --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
 
   --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(242, 238, 230, 0.08);
+  --shadow-segmented-active: var(--shadow-control);
   --shadow-grouped-card: none;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
   --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);

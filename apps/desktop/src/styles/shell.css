@@ -1085,7 +1085,7 @@ html[data-platform='android'] .source-options label {
   background: var(--surface-control);
   color: var(--accent-primary);
   font-weight: var(--weight-semibold);
-  box-shadow: var(--shadow-control), 0 0 0 1px var(--card-border);
+  box-shadow: var(--shadow-segmented-active);
 }
 
 [data-slot='grouped-card'] {

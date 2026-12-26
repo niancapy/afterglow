@@ -165,6 +165,16 @@ html[data-platform='android'] [data-slot='list-link-row'] {
   background: var(--fill-hover);
 }
 
+[data-slot='list-link-row']:is(:hover, :active):not(:disabled) :is([data-slot='list-value'][data-tone='destructive'], [role='alert']),
+[data-slot='list-row'][data-interactive='true']:is(:hover, :active):not([data-disabled='true']) :is([data-slot='list-value'][data-tone='destructive'], [role='alert']) {
+  color: var(--semantic-destructive-text);
+}
+
+[data-slot='list-link-row']:is(:hover, :active):not(:disabled) [data-slot='list-value'][data-tone='warning'],
+[data-slot='list-row'][data-interactive='true']:is(:hover, :active):not([data-disabled='true']) [data-slot='list-value'][data-tone='warning'] {
+  color: var(--semantic-warning-text);
+}
+
 /* 焦点轮廓内收 2px，避免被卡片 overflow: hidden 裁切 */
 [data-slot='list-link-row']:focus-visible {
   outline: 2px solid var(--accent-ring);

@@ -470,7 +470,7 @@
 }
 
 .shelf-card:hover strong {
-  color: var(--accent-ember);
+  color: var(--accent-ember-text);
 }
 
 .shelf-card:is(:hover, :focus-visible) .work-cover {

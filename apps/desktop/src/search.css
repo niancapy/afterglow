@@ -277,7 +277,7 @@
 }
 
 .search-grid .shelf-card:enabled:is(:hover, :focus-visible) strong {
-  color: var(--accent-ember);
+  color: var(--accent-ember-text);
 }
 
 .search-collected {

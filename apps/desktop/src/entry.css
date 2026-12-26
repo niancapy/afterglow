@@ -667,6 +667,12 @@
 
 .entry-menu-destructive:hover:not(:disabled) {
   background: color-mix(in srgb, var(--semantic-destructive) 10%, transparent);
+  color: var(--semantic-destructive-text);
+}
+
+.entry-menu-destructive:active:not(:disabled) {
+  background: color-mix(in srgb, var(--semantic-destructive) 16%, transparent);
+  color: var(--semantic-destructive-text);
 }
 
 .entry-dialog .app-dialog,

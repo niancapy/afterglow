@@ -124,6 +124,179 @@ for (const [platform,options] of [['桌面',{viewport:{width:1440,height:900}}],
   });
 }
 
+test('双端浅深态悬停、按下与冲突标签叠色对比度 ≥ 4.5:1 且 Android 作用域零回退', async () => {
+  const measureContrast = async (page, targetSelector, bgSelectors) => {
+    await page.waitForFunction(([targetSel, bgSels]) => {
+      const nodes = [targetSel, ...bgSels].map(sel => document.querySelector(sel));
+      return nodes.every(node => node && node.getAnimations().every(a => a.playState !== 'running'));
+    }, [targetSelector, bgSelectors]);
+    return page.evaluate(([targetSel, bgSels]) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const ctx = canvas.getContext('2d', {willReadFrequently: true});
+      const sample = colors => {
+        ctx.clearRect(0, 0, 1, 1);
+        for (const color of colors) {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        return [r / 255, g / 255, b / 255];
+      };
+      const lum = ([r, g, b]) => {
+        const lin = c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const bgColors = ['rgb(255, 255, 255)', ...bgSels.map(sel => getComputedStyle(document.querySelector(sel)).backgroundColor)];
+      const bg = sample(bgColors);
+      const fg = sample([...bgColors, getComputedStyle(document.querySelector(targetSel)).color]);
+      const l1 = lum(fg), l2 = lum(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }, [targetSelector, bgSelectors]);
+  };
+
+  for (const [platform, options] of [['桌面', {viewport: {width: 1280, height: 800}}], ['Android', android]]) {
+    for (const theme of ['light', 'dark']) {
+      const page = await browser.newPage({...options, colorScheme: theme});
+      try {
+        await page.addInitScript(initialTheme => {
+          window.isTauri = true;
+          const rows = [{
+            work_id: 1, identity: 'book-1', title: '对比度样本', category: 'book', outcome: 'open',
+            active: true, archived: false, mode: 'fixed', unit: '章', round_id: 11,
+            position_scaled: '30', target_scaled: '100', completions: [], version_hint: '初版',
+            latest_note: '测试感想', latest_note_at_ms: 20, latest_activity_at_ms: 20, revision: 'rev-1',
+          }];
+          const summary = {wanted: 0, active: 1, completed: 0, completed_works: 0, completed_rounds: 0};
+          window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener: () => {}};
+          window.__TAURI_INTERNALS__ = {
+            metadata: {currentWindow: {label: 'main'}},
+            transformCallback: () => 1,
+            invoke: async (cmd, args) => {
+              switch (cmd) {
+                case 'read_settings': return {theme: initialTheme, layout: 'compact', timeZone: 'Asia/Shanghai', proxy: {mode: 'system'}};
+                case 'save_settings': return {};
+                case 'list_library': return {rows, issues: []};
+                case 'list_sources': return [];
+                case 'get_work': return {...rows[0], game: null};
+                case 'get_round_timeline': return {events: [], next_before: null};
+                case 'get_statistics': return {summary: {book: summary, screen: summary, game: summary}, days: {}};
+                case 'get_sync_settings': return {enabled: false, target: null, hasSecret: false, encrypted: false};
+                case 'get_sync_status': return {phase: 'disabled', lastSuccessMs: null, message: null, preview: null, conflicts: []};
+                case 'weread_key_status': return {status: 'missing'};
+                case 'check_app_update': return Promise.reject('模拟网络失败');
+                case 'plugin:window|is_maximized': return false;
+                case 'plugin:event|listen': return 1;
+                case 'plugin:event|unlisten': return null;
+                case 'preview_csv': return {
+                  token: 'csv-1', total: 1, added: 0, updated: 0, identical: 0, skipped: 0, pending: 1, warnings: [],
+                  decisions: [{row: 2, id: '2', title: '冲突样本', reason: '同分类已有同名作品', defaultChoiceId: 'skip',
+                    choices: [{id: 'skip', label: '跳过'}, {id: 'apply', label: '按提示导入'}]}],
+                };
+                case 'preview_external_import': return {
+                  jobId: args.jobId, source: args.request.kind, partial: false, token: 'ext-1',
+                  expiresAtMs: Date.now() + 60000, warnings: [],
+                  counts: {added: 0, updated: 0, unchanged: 0, conflicts: 1, skipped: 0, duplicates: 0},
+                  rows: [{rowId: '0', category: 'book', sourceRef: 'douban:book:1', title: '冲突样本', subtitle: null,
+                    before: 'wanted', after: 'completed', beforePercent: null, afterPercent: 100, markedOn: null,
+                    changes: ['状态冲突'], reasons: ['与本地状态冲突'], result: 'conflict', allowed: ['skip', 'apply'], defaultDecision: 'skip'}],
+                };
+                case 'cancel_external_import': return {status: 'cancelled'};
+                default: return null;
+              }
+            },
+          };
+        }, theme);
+        await page.goto(origin);
+        await page.locator('.shelf-compact .shelf-card').first().waitFor();
+
+        // 1. 紧凑列表书名悬停态（.shelf-compact .shelf-card:hover strong）
+        await page.locator('.shelf-compact .shelf-card').first().hover();
+        const shelfHoverRatio = await measureContrast(page, '.shelf-compact .shelf-card:hover strong', ['.workspace', '.shelf-compact .shelf-card:hover']);
+        assert.ok(shelfHoverRatio >= 4.5, `${platform} ${theme} 紧凑列表书名悬停对比度 ${shelfHoverRatio.toFixed(2)} < 4.5`);
+
+        // 2. 作品详情删除条目悬停态（.entry-menu-destructive:hover）
+        await page.locator('.shelf-compact .shelf-card').first().click();
+        await page.locator('dialog.entry-dialog[open]').waitFor();
+        await page.getByRole('button', {name: '记录设置'}).click();
+        const delBtn = page.locator('.entry-menu-destructive');
+        await delBtn.waitFor();
+        await delBtn.hover();
+        const delHoverRatio = await measureContrast(page, '.entry-menu-destructive:hover', ['.app-dialog.entry-dialog', '.entry-menu', '.entry-menu-destructive:hover']);
+        assert.ok(delHoverRatio >= 4.5, `${platform} ${theme} 删除条目悬停对比度 ${delHoverRatio.toFixed(2)} < 4.5`);
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+
+        // 3. 设置页错误状态行按下态（:active destructive value）
+        await page.getByRole('button', {name: '设置', exact: true}).click();
+        const updateRow = settingsRow(page, /检查更新/);
+        await updateRow.waitFor();
+        if (platform === 'Android') {
+          await updateRow.click();
+          await page.getByRole('button', {name: '返回设置', exact: true}).click();
+        }
+        await page.locator('[data-slot="list-value"][data-tone="destructive"]').waitFor();
+        const rowBox = await updateRow.boundingBox();
+        await page.mouse.move(rowBox.x + rowBox.width / 2, rowBox.y + rowBox.height / 2);
+        await page.mouse.down();
+        const activeDestrRatio = await measureContrast(
+          page,
+          '[data-slot="list-link-row"]:active [data-slot="list-value"][data-tone="destructive"]',
+          ['.settings-workspace', '[data-slot="list-card"]', '[data-slot="list-link-row"]:active'],
+        );
+        await page.mouse.move(0, 0);
+        await page.mouse.up();
+        assert.ok(activeDestrRatio >= 4.5, `${platform} ${theme} 危险状态行按下对比度 ${activeDestrRatio.toFixed(2)} < 4.5`);
+
+        // 4. 导入预览冲突标签与 Android 作用域零回退
+        await settingsRow(page, /导入导出/).click();
+        await page.getByRole('button', {name: '选择 CSV 文件'}).waitFor();
+        if (platform === 'Android') {
+          const segShadow = await page.locator('[data-slot="segmented-item"][aria-pressed="true"]').first().evaluate(el => getComputedStyle(el).boxShadow);
+          assert.ok(!segShadow.includes('), 0px 0px 0px 1px rgb'), `Android 分段激活项不应叠加双层描边: ${segShadow}`);
+          await page.getByRole('button', {name: '选择 CSV 文件'}).click();
+          await page.locator('.import-decision-card').waitFor();
+          const csvScope = await page.evaluate(() => {
+            const t = document.documentElement.dataset.theme;
+            const decision = document.querySelector('.import-decision-card');
+            const pill = document.querySelector('.import-radio-pill');
+            return {
+              decisionBg: getComputedStyle(decision).backgroundColor,
+              pillBg: getComputedStyle(pill).backgroundColor,
+              pillShadow: getComputedStyle(pill).boxShadow,
+              expectedCanvas: t === 'dark' ? 'rgb(22, 21, 19)' : 'rgb(252, 251, 248)',
+              expectedElevated: t === 'dark' ? 'rgb(34, 32, 29)' : 'rgb(255, 255, 255)',
+            };
+          });
+          assert.equal(csvScope.decisionBg, csvScope.expectedCanvas, `Android ${theme} import-decision-card 应保持 canvas 底色`);
+          assert.equal(csvScope.pillBg, csvScope.expectedElevated, `Android ${theme} import-radio-pill 应保持 elevated 底色`);
+          assert.equal(csvScope.pillShadow, 'none', `Android ${theme} import-radio-pill 不应新增阴影`);
+          await page.keyboard.press('Escape');
+        }
+        await page.getByLabel('豆瓣 ID 或个人主页链接').fill('ahbei');
+        await page.getByRole('button', {name: '拉取预览', exact: true}).click();
+        await page.locator('.import-result-tag[data-result="conflict"]').waitFor();
+        const conflictRatio = await measureContrast(
+          page,
+          '.import-result-tag[data-result="conflict"]',
+          ['dialog[open]', '.import-row-item[data-result="conflict"]', '.import-result-tag[data-result="conflict"]'],
+        );
+        assert.ok(conflictRatio >= 4.5, `${platform} ${theme} 冲突标签对比度 ${conflictRatio.toFixed(2)} < 4.5`);
+        if (platform === 'Android') {
+          const rowBg = await page.locator('.import-row-item[data-result="conflict"]').evaluate(el => ({
+            actual: getComputedStyle(el).backgroundColor,
+            expected: document.documentElement.dataset.theme === 'dark' ? 'rgb(22, 21, 19)' : 'rgb(252, 251, 248)',
+          }));
+          assert.equal(rowBg.actual, rowBg.expected, `Android ${theme} import-row-item 应保持 canvas 底色`);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  }
+});
+
 test('书架密度、版本、感想和排序随设置更新，侧栏保持展开且 Escape 分两次退出', async () => {
   const {sync, ...preferences} = JSON.parse(readFileSync(new URL('../default-settings.json',import.meta.url)));
   assert.deepEqual(defaultPreferences,preferences);

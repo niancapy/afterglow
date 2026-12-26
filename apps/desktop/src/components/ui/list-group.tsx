@@ -183,6 +183,8 @@ export function ListLinkRow({
         {badge && <span data-slot="list-badge-dot" aria-hidden="true" />}
         {value !== undefined && (
           <span
+            data-slot="list-value"
+            data-tone={valueTone}
             className={cn(
               "tnum text-[length:var(--text-footnote)] leading-[var(--leading-footnote)]",
               valueToneClasses[valueTone]
