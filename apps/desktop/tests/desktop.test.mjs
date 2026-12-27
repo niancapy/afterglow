@@ -490,7 +490,7 @@ async function openImports(page) {
           case 'get_work': return {...rows.find(row => row.work_id === args.workId),revision:'1',game:null};
           case 'list_sources': return [];
           case 'plugin:window|is_maximized': return false;
-          case 'check_app_update': return {status:'up-to-date',currentVersion:'0.4.4'};
+          case 'check_app_update': return {status:'up-to-date',currentVersion:'0.5.0'};
           case 'get_sync_settings': return {enabled:false,target:null,hasSecret:false,encrypted:false};
           case 'get_sync_status': return {phase:'disabled',lastSuccessMs:null,message:null,preview:null,conflicts:[]};
           case 'weread_key_status': return {status:'missing'};
