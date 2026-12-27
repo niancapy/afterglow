@@ -6,49 +6,35 @@
 
 Afterglow 采用「温润纸书与落日余韵 × Apple HIG 精密秩序」的工具型界面（Operate Mode），在 Windows 桌面端与 Android 移动端保持完全同源的「无框编辑风（Frameless Editorial）」呼吸感：让封面、标题、进度与个人感想成为唯一焦点，消除重边框按钮、套娃输入框、装饰性毛玻璃、渐变文字、卡片侧边装饰竖条、嵌套卡片与 Emoji/Unicode 假图标。
 
-### 双平台表面色阶体系（Windows 桌面统一画布 × Android 移动端温润分组）
+### 双端统一三层表面色阶体系（画廊素白 / 中性浅石 × 深炭统一层次）
 
-桌面大屏与移动小屏在视觉面积与色温观感上存在本质差异，v0.5 通过 `html[data-platform='android']` 隔离双端表面色阶，在共享同一套语义原语与落日余晖品牌色的前提下，为两类形态各自呈现最克制的原生质感：
+v0.5 在 Windows 桌面端与 Android 移动端 **100% 共享同一套中性素白/浅石（Light）与深炭（Dark）三层表面色阶体系**，彻底消除大面积米黄底与孤立纯白卡之间的色温割裂，实现跨端一致的通透、克制、零发黄质感：
 
-- **Windows 桌面端（macOS Sequoia × 美术馆中性素白三级光学纵深）**：
-  - **全页统一画布（`--surface-canvas` = `--surface-grouped`）**：浅色统一采用极低色度画廊素白 `#FCFCFB`（`R-B ≤ 2`，彻底消除大面积米黄发脏），深色统一采用 `#161514`。在书架、搜索、个人统计、设置中心与导入导出之间切换时，右侧工作区与自绘标题栏始终无缝一致、零底色跳变。
-  - **全高侧栏（`--surface-sidebar`）**：浅色 `#F5F5F4`（半透明 `rgba(245, 245, 244, 0.94)`），深色 `#1C1B19`（半透明 `rgba(28, 27, 25, 0.92)`），与主画布间仅以 `1px` 发丝线轻盈区隔。
-  - **内嵌分组面板（`--surface-card` / `--surface-inset`）**：采用 macOS Sequoia System Settings 范式——在通透素白画布上内嵌中性浅石面板 `#F6F6F5`（`1px solid rgba(24, 24, 27, 0.065)`，零阴影噪声；深色 `#1F1E1C` + `rgba(245, 242, 236, 0.08)`），彻底反转「大面积黄底贴刺眼纯白片」的色温冲突。
-  - **面板内交互控件（`--surface-control`）**：输入框、下拉框、次级轮廓按钮、分段控制器激活态与范围芯片采用 `#FFFFFF`（深色 `#282623`）+ 极细描边与微浮，在桌面端形成「素白大画布 → 浅石内嵌面板 → 纯白可点击控件」三级顺滑纵深。
-- **Android 移动端（温润纸页 / 深色灯影分组卡片）**：
-  - 完整保留小屏触控阅读备受认可的暖纸二元表面：**书架与搜索**使用纯实温润纸面 `--surface-canvas`（浅 `#FCFBF8` / 深 `#161513`），**设置中心、个人统计与手动收藏**使用沉降半级的暖纸底板 `--surface-grouped`（浅 `#F3F0E9` / 深 `#121110`）承托抬升白卡 `--surface-card`（浅 `#FFFFFF` 配极轻 `--shadow-grouped-card` / 深 `#22201D` 零硬影）。
+- **全页统一主画布（`--surface-canvas` = `--surface-grouped`）**：浅色统一采用极低色度画廊素白 `#FCFCFB`（`R-B ≤ 2`），深色统一采用 `#161514`。在书架、搜索、个人统计、设置中心、导入导出与作品详情之间切换时，双端主工作区与桌面自绘标题栏始终无缝一致、零底色跳变。
+- **内嵌分组面板（`--surface-card` / `--surface-inset`）**：采用 macOS Sequoia System Settings 范式——在通透素白画布上内嵌中性浅石面板 `#F6F6F5`（`1px solid rgba(24, 24, 27, 0.065)`，零阴影噪声；深色 `#1F1E1C` + `rgba(245, 242, 236, 0.08)`），统一承载设置分组卡、导入导出卡、统计概览/日历/当日明细卡及详情进度与资料槽。
+- **面板内交互控件（`--surface-control`）**：输入框、下拉框、轮廓按钮、分段控制器激活态、豆瓣范围芯片、CSV 单选药丸与进度步进器统一采用 `#FFFFFF`（深色 `#282623`）+ 极细描边与微浮，形成「素白大画布 → 浅石内嵌面板 → 纯白可点击控件」三级光学纵深。
+- **导航磨砂材质（`--surface-sidebar` / `--surface-translucent` / `--surface-tabbar`）**：Windows 桌面全高侧栏与标题栏左段采用 `#F5F5F4`（半透明 `rgba(245, 245, 244, 0.94)`，深色 `rgba(28, 27, 25, 0.92)`）；Android 底部 Tab Bar 采用柔和中性浅石毛玻璃 `rgba(246, 246, 245, 0.92)`（深色 `rgba(28, 27, 25, 0.92)`）配 `1px` 发丝顶边与落日余晖激活态（同一规则内始终将 `-webkit-backdrop-filter` 写在 `backdrop-filter` 之前）。
 
 ### 三态主题与高对比余晖语义令牌（`apps/desktop/src/styles/tokens.css`）
 
-v0.5 支持 **三态主题**（`跟随系统` / `浅色纸页` / `深色灯影`），持久化于 `settings.json` 的 `theme` 字段，启动时通过 `readSettings()` 立即生效，切换时经 `applyTheme()` 同步写入 `html[data-theme]` 与 `color-scheme` 实时响应。桌面与 Android 双端正文、副文、辅助说明、占位符、余晖浅染胶囊与语义状态色在明暗两态下对比度均保持 ≥ 4.5∶1。
+v0.5 支持 **三态主题**（`跟随系统` / `浅色纸页` / `深色灯影`），持久化于 `settings.json` 的 `theme` 字段，启动时通过 `readSettings()` 立即生效，切换时经 `applyTheme()` 同步写入 `html[data-theme]` 与 `color-scheme` 实时响应。双端全部正文、副文、辅助说明、占位符、余晖浅染胶囊、悬停/按下态与冲突警告标签在明暗两态叠色后对比度均保持 ≥ 4.5∶1。
 
-#### Windows 桌面端表面与中性令牌（默认 `:root`）
-
-| 语义层 | Desktop Light（中性素白） | Desktop Dark（统一深炭） | 材质与用途规范 |
+| 语义层 | Light（中性素白 · 双端统一） | Dark（统一深炭 · 双端统一） | 材质与用途规范 |
 | --- | --- | --- | --- |
-| `--surface-canvas` / `--surface-grouped` | `#FCFCFB` | `#161514` | 全桌面页面统一主画布与标题栏右段（零发黄、零切页跳色） |
-| `--surface-sidebar` / `--surface-translucent` | `#F5F5F4` / `rgba(245,245,244,0.94)` | `#1C1B19` / `rgba(28,27,25,0.92)` | 全高侧栏、标题栏左段与作品详情左栏（叠 `--material-blur`） |
+| `--surface-canvas` / `--surface-grouped` | `#FCFCFB` | `#161514` | 双端全页面统一主画布与桌面标题栏右段（零发黄、零切页跳色） |
+| `--surface-sidebar` / `--surface-translucent` | `#F5F5F4` / `rgba(245,245,244,0.94)` | `#1C1B19` / `rgba(28,27,25,0.92)` | 桌面全高侧栏、标题栏左段、详情左栏与 Android 横屏侧栏（叠 `--material-blur`） |
+| `--surface-tabbar` | `rgba(246,246,245,0.92)` | `rgba(28,27,25,0.92)` | Android 竖屏底部 Tab Bar 磨砂底面（叠 `--material-blur`） |
 | `--surface-card` / `--surface-inset` | `#F6F6F5` | `#1F1E1C` | 设置/统计/导入导出分组面板与详情内嵌信息槽（`box-shadow: none`） |
 | `--surface-control` / `--surface-elevated` | `#FFFFFF` / `#FFFFFF` | `#282623` / `#1A1917` | 卡片内输入/按钮/分段激活控件与模态弹窗、右键浮层 |
 | `--fill-row-hover` / `--fill-hover` / `--fill-active` | `rgba(24,24,27, 0.035 / 0.068 / 0.105)` | `rgba(245,242,236, 0.045 / 0.09 / 0.14)` | 列表行悬停、控件悬停与按压反馈 |
-| `--separator` / `--card-border` / `--border-input` | `rgba(24,24,27, 0.075 / 0.065 / 0.11)` | `rgba(245,242,236, 0.085 / 0.08 / 0.12)` | 侧栏分割线、内嵌卡片发丝描边/行线、控件轮廓 |
+| `--separator` / `--card-border` / `--border-input` | `rgba(24,24,27, 0.075 / 0.065 / 0.11)` | `rgba(245,242,236, 0.085 / 0.08 / 0.12)` | 侧栏/底栏发丝线、内嵌卡片描边/行线、控件轮廓 |
 | `--text-primary / --text-secondary / --text-tertiary` | `#1C1E22` / `#545861` / `#5F636C` | `#F3F1ED` / `#B1ACA4` / `#99948C` | 主正文、元信息、辅助说明与占位符（对比度均 ≥ 5.0∶1） |
-
-#### Android 移动端表面令牌（`:root[data-platform='android']`）与双端共享品牌色
-
-| 语义层 | Light（浅色纸页） | Dark（深色灯影） | 材质与用途规范 |
-| --- | --- | --- | --- |
-| `--surface-canvas` | `#FCFBF8` | `#161513` | Android 书架与搜索纯实暖纸阅读面 |
-| `--surface-grouped` / `--surface-inset` | `#F3F0E9` | `#121110` | Android 设置、统计与手动收藏分组底板及详情内嵌槽 |
-| `--surface-card` / `--surface-elevated` | `#FFFFFF` | `#22201D` | Android Inset Grouped 抬升卡片与模态弹窗 |
-| `--surface-sidebar` / `--surface-translucent` | `#F4F1EA` / `rgba(244,241,234,0.86)` | `#1D1B18` / `rgba(29,27,24,0.88)` | Android 底部 Tab Bar 与横屏侧栏（叠 `--material-blur`） |
-| `--text-primary / --text-secondary / --text-tertiary` | `#1E2A3A` / `#566170` / `#606976` | `#F2EEE6` / `#B0A99F` / `#958F86` | Android 正文、版本/元信息与辅助说明 |
-| `--accent-primary` | `#1F334B`（墨蓝） | `#8EB4DC`（暗底墨青） | 双端共享：主提交按钮、关键数值、聚焦主体 |
-| `--accent-ember` / `--accent-sunset` | `#BE4F28` / `#E58A53` | `#E88255` / `#EBA06D` | 双端共享：当前导航图标、分类底条、手动收藏 `+`、进度条与热力高亮 |
-| `--accent-ember-tint` / `--accent-ember-text` | `rgba(190,79,40,0.09~0.10)` / `#9C3D1D` | `rgba(232,130,85,0.15)` / `#F2A477` | 双端共享：选中胶囊、侧栏选中态与返回入口（对比度 ≥ 5.5∶1） |
-| `--semantic-destructive` | `#C5302B` | `#F0645D` | 双端共享：删除确认、错误与凭据警示 |
+| `--accent-primary` | `#1F334B`（墨蓝） | `#8EB4DC`（暗底墨青） | 主提交按钮、关键数值、聚焦主体 |
+| `--accent-ember` / `--accent-sunset` | `#BE4F28` / `#E58A53` | `#E88255` / `#EBA06D` | 当前导航图标、分类底条、手动收藏 `+`、进度条与热力高亮 |
+| `--accent-ember-tint` / `--accent-ember-text` | `rgba(190,79,40,0.09)` / `#9C3D1D` | `rgba(232,130,85,0.15)` / `#F2A477` | 选中胶囊、侧栏选中态、书名悬停与返回入口（对比度 ≥ 5.5∶1） |
+| `--semantic-destructive` / `--semantic-destructive-text` | `#C5302B` / `#A6221E` | `#F0645D` / `#FF8A84` | 删除确认、错误与悬停/按下态高对比危险前景（叠色对比度 ≥ 5.4∶1） |
 | `--window-close-hover-bg` / `--window-close-hover-fg` | `rgba(197,48,43,0.12)` / `#A6221E` | `rgba(240,100,93,0.18)` / `#FF8A84` | 桌面标题栏关闭键悬停浅染底与高对比危险色图标（对比度 ≥ 5.9∶1） |
-| `--semantic-success` / `--semantic-warning` | `#266C52` / `#9C560F`（Android `#A96012`） | `#52B788` / `#E9A94B` | 双端共享：开关开启、同步完成、待确认与凭据提醒 |
+| `--semantic-success` / `--semantic-warning` / `--semantic-warning-text` | `#266C52` / `#9C560F` / `#8A4300` | `#52B788` / `#E9A94B` / `#F2B866` | 开关开启、同步完成、待确认与冲突警告标签高对比前景（叠色对比度 ≥ 5.4∶1） |
 
 ### 排版、圆角、阴影与动效
 

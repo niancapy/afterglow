@@ -444,12 +444,6 @@
     color var(--dur-fast) var(--ease-standard);
 }
 
-:where(html[data-platform='android']) .scope-chip {
-  border-color: var(--separator-strong);
-  background: var(--surface-canvas);
-  box-shadow: none;
-}
-
 .scope-chip:hover:not(:disabled):not([aria-pressed='true']) {
   background: var(--surface-control-hover);
   border-color: var(--separator-strong);
@@ -633,24 +627,6 @@
 .import-result-tag[data-result='conflict'] {
   background: color-mix(in srgb, var(--semantic-warning) 16%, transparent);
   color: var(--semantic-warning-text);
-}
-
-/* Android 弹窗保留原有纸面底槽与无影轮廓，零权重平台前缀避免覆盖选中态与冲突态 */
-:where(html[data-platform='android']) .merge-work label,
-:where(html[data-platform='android']) .import-decision-card,
-:where(html[data-platform='android']) .import-row-item {
-  border-color: var(--separator);
-  background: var(--surface-canvas);
-}
-
-:where(html[data-platform='android']) .merge-work label {
-  border-color: var(--separator-strong);
-}
-
-:where(html[data-platform='android']) .import-radio-pill {
-  border-color: var(--separator-strong);
-  background: var(--surface-elevated);
-  box-shadow: none;
 }
 
 /* 更新面板与进度条 */

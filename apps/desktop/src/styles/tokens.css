@@ -1,11 +1,11 @@
 /* ==========================================================================
-   Afterglow Design Tokens — Dual-Platform Surface Architecture (Operate Mode)
-   Layer 1: Windows 桌面端（macOS Sequoia × 画廊中性素白三级层次）与
-            Android 移动端（温润纸页 / 深色灯影分组卡片体系）双端独立表面色阶
+   Afterglow Design Tokens — Unified Cross-Platform Surface System (Operate Mode)
+   Layer 1: Windows 桌面端与 Android 移动端 100% 统一画廊素白 / 中性浅石（Light）与
+            统一深炭（Dark）三级光学纵深色阶 + 落日余晖语义令牌
    ========================================================================== */
 
 :root {
-  /* --- Desktop Light Surface / 桌面浅色：画廊素白 + 中性浅石内嵌面板（R-B ≤ 2，零发黄） --- */
+  /* --- Unified Light Surface / 双端浅色：画廊素白 + 中性浅石内嵌面板（R-B ≤ 2，零发黄） --- */
   --surface-canvas: #fcfcfb;
   --surface-grouped: #fcfcfb;
   --surface-card: #f6f6f5;
@@ -15,6 +15,7 @@
   --surface-elevated: #ffffff;
   --surface-sidebar: #f5f5f4;
   --surface-translucent: rgba(245, 245, 244, 0.94);
+  --surface-tabbar: rgba(246, 246, 245, 0.92);
   --surface-translucent-canvas: rgba(252, 252, 251, 0.9);
   --surface-muted: #f0f0ee;
   --surface-secondary: #eaedf2;
@@ -176,6 +177,7 @@
     --surface-elevated: #1a1917;
     --surface-sidebar: #1c1b19;
     --surface-translucent: rgba(28, 27, 25, 0.92);
+    --surface-tabbar: rgba(28, 27, 25, 0.92);
     --surface-translucent-canvas: rgba(22, 21, 20, 0.88);
     --surface-muted: #262421;
     --surface-secondary: #28323e;
@@ -228,7 +230,7 @@
   }
 }
 
-/* --- Desktop Explicit Light Appearance / 显式锁定桌面浅色 --- */
+/* --- Unified Explicit Light Appearance / 显式锁定双端浅色 --- */
 :root[data-theme='light'] {
   color-scheme: light;
 
@@ -241,6 +243,7 @@
   --surface-elevated: #ffffff;
   --surface-sidebar: #f5f5f4;
   --surface-translucent: rgba(245, 245, 244, 0.94);
+  --surface-tabbar: rgba(246, 246, 245, 0.92);
   --surface-translucent-canvas: rgba(252, 252, 251, 0.9);
   --surface-muted: #f0f0ee;
   --surface-secondary: #eaedf2;
@@ -292,7 +295,7 @@
   --shadow-dialog: 0 8px 24px -4px rgba(18, 20, 26, 0.14), 0 24px 64px -12px rgba(18, 20, 26, 0.24);
 }
 
-/* --- Desktop Explicit Dark Appearance / 显式锁定桌面深色 --- */
+/* --- Unified Explicit Dark Appearance / 显式锁定双端深色 --- */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
@@ -305,6 +308,7 @@
   --surface-elevated: #1a1917;
   --surface-sidebar: #1c1b19;
   --surface-translucent: rgba(28, 27, 25, 0.92);
+  --surface-tabbar: rgba(28, 27, 25, 0.92);
   --surface-translucent-canvas: rgba(22, 21, 20, 0.88);
   --surface-muted: #262421;
   --surface-secondary: #28323e;
@@ -349,154 +353,6 @@
 
   --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.24);
   --shadow-segmented-active: 0 1px 2px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(245, 242, 236, 0.08);
-  --shadow-grouped-card: none;
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
-  --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);
-  --shadow-popover: 0 6px 18px -2px rgba(0, 0, 0, 0.5), 0 16px 32px -6px rgba(0, 0, 0, 0.6);
-  --shadow-dialog: 0 10px 30px -4px rgba(0, 0, 0, 0.55), 0 28px 72px -12px rgba(0, 0, 0, 0.72);
-}
-
-/* ==========================================================================
-   Android Platform Preservation / 完整保留移动端温润纸页与深色灯影分组卡片体系
-   ========================================================================== */
-:root[data-platform='android'],
-:root[data-platform='android'][data-theme='light'] {
-  --surface-canvas: #fcfbf8;
-  --surface-grouped: #f3f0e9;
-  --surface-card: #ffffff;
-  --surface-inset: #f3f0e9;
-  --surface-control: #ffffff;
-  --surface-control-hover: rgba(30, 42, 58, 0.04);
-  --surface-elevated: #ffffff;
-  --surface-sidebar: #f4f1ea;
-  --surface-translucent: rgba(244, 241, 234, 0.86);
-  --surface-translucent-canvas: rgba(252, 251, 248, 0.88);
-  --surface-muted: #f2efe8;
-  --surface-secondary: #e8edf3;
-  --surface-scrim: rgba(18, 26, 38, 0.36);
-
-  --fill-subtle: rgba(30, 42, 58, 0.04);
-  --fill-row-hover: rgba(30, 42, 58, 0.04);
-  --fill-hover: rgba(30, 42, 58, 0.07);
-  --fill-active: rgba(30, 42, 58, 0.11);
-  --separator: rgba(30, 42, 58, 0.09);
-  --card-border: rgba(30, 42, 58, 0.09);
-  --card-separator: rgba(30, 42, 58, 0.09);
-  --separator-strong: rgba(30, 42, 58, 0.16);
-  --border-input: rgba(30, 42, 58, 0.18);
-
-  --text-primary: #1e2a3a;
-  --text-secondary: #566170;
-  --text-tertiary: #606976;
-
-  --accent-ember-tint: rgba(190, 79, 40, 0.1);
-  --semantic-destructive-text: #a6221e;
-  --semantic-warning: #a96012;
-  --semantic-warning-text: #8a4300;
-  --selection-bg: rgba(229, 138, 83, 0.28);
-  --scrollbar-thumb: rgba(30, 42, 58, 0.2);
-  --scrollbar-thumb-hover: rgba(30, 42, 58, 0.34);
-
-  --shadow-control: 0 1px 2px rgba(24, 28, 36, 0.06), 0 0 0 1px rgba(30, 42, 58, 0.06);
-  --shadow-segmented-active: var(--shadow-control);
-  --shadow-grouped-card: 0 1px 2px rgba(28, 22, 14, 0.03);
-  --shadow-card: 0 1px 2px rgba(28, 22, 14, 0.06), 0 4px 12px -4px rgba(28, 22, 14, 0.1);
-  --shadow-card-hover: 0 2px 6px rgba(28, 22, 14, 0.1), 0 12px 24px -8px rgba(28, 22, 14, 0.18);
-  --shadow-popover: 0 4px 14px -2px rgba(18, 26, 38, 0.14), 0 12px 28px -6px rgba(18, 26, 38, 0.16);
-  --shadow-dialog: 0 8px 24px -4px rgba(16, 24, 38, 0.16), 0 24px 64px -12px rgba(16, 24, 38, 0.26);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root[data-platform='android']:not([data-theme='light']) {
-    color-scheme: dark;
-
-    --surface-canvas: #161513;
-    --surface-grouped: #121110;
-    --surface-card: #22201d;
-    --surface-inset: #121110;
-    --surface-control: #22201d;
-    --surface-control-hover: rgba(242, 238, 230, 0.06);
-    --surface-elevated: #22201d;
-    --surface-sidebar: #1d1b18;
-    --surface-translucent: rgba(29, 27, 24, 0.88);
-    --surface-translucent-canvas: rgba(22, 21, 19, 0.88);
-    --surface-muted: #262420;
-    --surface-secondary: #28323e;
-    --surface-scrim: rgba(0, 0, 0, 0.56);
-
-    --fill-subtle: rgba(242, 238, 230, 0.06);
-    --fill-row-hover: rgba(242, 238, 230, 0.06);
-    --fill-hover: rgba(242, 238, 230, 0.1);
-    --fill-active: rgba(242, 238, 230, 0.15);
-    --separator: rgba(242, 238, 230, 0.1);
-    --card-border: rgba(242, 238, 230, 0.1);
-    --card-separator: rgba(242, 238, 230, 0.1);
-    --separator-strong: rgba(242, 238, 230, 0.2);
-    --border-input: rgba(242, 238, 230, 0.2);
-
-    --text-primary: #f2eee6;
-    --text-secondary: #b0a99f;
-    --text-tertiary: #958f86;
-
-    --accent-ember-tint: rgba(232, 130, 85, 0.15);
-    --semantic-destructive-text: #ff8a84;
-    --semantic-warning: #e9a94b;
-    --semantic-warning-text: #f2b866;
-    --selection-bg: rgba(232, 130, 85, 0.3);
-    --scrollbar-thumb: rgba(242, 238, 230, 0.22);
-    --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
-
-    --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(242, 238, 230, 0.08);
-    --shadow-segmented-active: var(--shadow-control);
-    --shadow-grouped-card: none;
-    --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
-    --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);
-    --shadow-popover: 0 6px 18px -2px rgba(0, 0, 0, 0.5), 0 16px 32px -6px rgba(0, 0, 0, 0.6);
-    --shadow-dialog: 0 10px 30px -4px rgba(0, 0, 0, 0.55), 0 28px 72px -12px rgba(0, 0, 0, 0.72);
-  }
-}
-
-:root[data-platform='android'][data-theme='dark'] {
-  color-scheme: dark;
-
-  --surface-canvas: #161513;
-  --surface-grouped: #121110;
-  --surface-card: #22201d;
-  --surface-inset: #121110;
-  --surface-control: #22201d;
-  --surface-control-hover: rgba(242, 238, 230, 0.06);
-  --surface-elevated: #22201d;
-  --surface-sidebar: #1d1b18;
-  --surface-translucent: rgba(29, 27, 24, 0.88);
-  --surface-translucent-canvas: rgba(22, 21, 19, 0.88);
-  --surface-muted: #262420;
-  --surface-secondary: #28323e;
-  --surface-scrim: rgba(0, 0, 0, 0.56);
-
-  --fill-subtle: rgba(242, 238, 230, 0.06);
-  --fill-row-hover: rgba(242, 238, 230, 0.06);
-  --fill-hover: rgba(242, 238, 230, 0.1);
-  --fill-active: rgba(242, 238, 230, 0.15);
-  --separator: rgba(242, 238, 230, 0.1);
-  --card-border: rgba(242, 238, 230, 0.1);
-  --card-separator: rgba(242, 238, 230, 0.1);
-  --separator-strong: rgba(242, 238, 230, 0.2);
-  --border-input: rgba(242, 238, 230, 0.2);
-
-  --text-primary: #f2eee6;
-  --text-secondary: #b0a99f;
-  --text-tertiary: #958f86;
-
-  --accent-ember-tint: rgba(232, 130, 85, 0.15);
-  --semantic-destructive-text: #ff8a84;
-  --semantic-warning: #e9a94b;
-  --semantic-warning-text: #f2b866;
-  --selection-bg: rgba(232, 130, 85, 0.3);
-  --scrollbar-thumb: rgba(242, 238, 230, 0.22);
-  --scrollbar-thumb-hover: rgba(242, 238, 230, 0.36);
-
-  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(242, 238, 230, 0.08);
-  --shadow-segmented-active: var(--shadow-control);
   --shadow-grouped-card: none;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 14px -4px rgba(0, 0, 0, 0.42);
   --shadow-card-hover: 0 4px 10px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.58);

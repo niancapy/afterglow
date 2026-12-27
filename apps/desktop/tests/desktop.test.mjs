@@ -101,12 +101,8 @@ for (const [platform,options] of [['桌面',{viewport:{width:1440,height:900}}],
         getComputedStyle(el).backgroundColor,
         getComputedStyle(el.querySelector('.settings-hub')).color,
       ]);
-      const light = platform === '桌面'
-        ? ['rgb(252, 252, 251)','rgb(28, 30, 34)']
-        : ['rgb(243, 240, 233)','rgb(30, 42, 58)'];
-      const dark = platform === '桌面'
-        ? ['rgb(22, 21, 20)','rgb(243, 241, 237)']
-        : ['rgb(18, 17, 16)','rgb(242, 238, 230)'];
+      const light = ['rgb(252, 252, 251)','rgb(28, 30, 34)'];
+      const dark = ['rgb(22, 21, 20)','rgb(243, 241, 237)'];
       await open();
       for (const [label,theme,palette] of [['浅色纸页','light',light],['深色灯影','dark',dark],['跟随系统',null,light]]) {
         if (theme === 'dark') await page.emulateMedia({colorScheme:'light'});
@@ -124,7 +120,7 @@ for (const [platform,options] of [['桌面',{viewport:{width:1440,height:900}}],
   });
 }
 
-test('双端浅深态悬停、按下与冲突标签叠色对比度 ≥ 4.5:1 且 Android 作用域零回退', async () => {
+test('双端浅深态统一色阶、选中态切换与悬停按下冲突标签叠色对比度 ≥ 4.5:1', async () => {
   const measureContrast = async (page, targetSelector, bgSelectors) => {
     await page.waitForFunction(([targetSel, bgSels]) => {
       const nodes = [targetSel, ...bgSels].map(sel => document.querySelector(sel));
@@ -249,78 +245,97 @@ test('双端浅深态悬停、按下与冲突标签叠色对比度 ≥ 4.5:1 且
         await page.mouse.up();
         assert.ok(activeDestrRatio >= 4.5, `${platform} ${theme} 危险状态行按下对比度 ${activeDestrRatio.toFixed(2)} < 4.5`);
 
-        // 4. 导入预览冲突标签与 Android 作用域零回退
+        // 4. 双端统一三层表面色阶、豆瓣/CSV 选中态切换与冲突标签对比度
         await settingsRow(page, /导入导出/).click();
         await page.getByRole('button', {name: '选择 CSV 文件'}).waitFor();
-        if (platform === 'Android') {
-          const segShadow = await page.locator('[data-slot="segmented-item"][aria-pressed="true"]').first().evaluate(el => {
-            const probe = document.createElement('div');
-            probe.style.boxShadow = 'var(--shadow-control)';
-            document.body.append(probe);
-            const expected = getComputedStyle(probe).boxShadow;
-            probe.remove();
-            return {actual: getComputedStyle(el).boxShadow, expected};
-          });
-          assert.equal(segShadow.actual, segShadow.expected, `Android ${theme} 分段激活项阴影应与 --shadow-control 一致`);
 
-          const readChip = async locator => {
-            await locator.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {}))));
-            return locator.evaluate(el => {
-              const s = getComputedStyle(el);
-              return {bg: s.backgroundColor, border: s.borderColor, pressed: el.getAttribute('aria-pressed')};
-            });
+        const expectedSurface = theme === 'dark'
+          ? {canvas: 'rgb(22, 21, 20)', card: 'rgb(31, 30, 28)', control: 'rgb(40, 38, 35)', tabbar: 'rgba(28, 27, 25, 0.92)'}
+          : {canvas: 'rgb(252, 252, 251)', card: 'rgb(246, 246, 245)', control: 'rgb(255, 255, 255)', tabbar: 'rgba(246, 246, 245, 0.92)'};
+
+        const surfaces = await page.evaluate(() => {
+          const probe = document.createElement('div');
+          probe.style.boxShadow = 'var(--shadow-segmented-active)';
+          document.body.append(probe);
+          const expectedSegShadow = getComputedStyle(probe).boxShadow;
+          probe.remove();
+          const ws = document.querySelector('.settings-workspace');
+          const card = document.querySelector('[data-slot="list-card"]');
+          const seg = document.querySelector('[data-slot="segmented-item"][aria-pressed="true"]');
+          const nav = document.querySelector('.app-nav');
+          return {
+            workspaceBg: getComputedStyle(ws).backgroundColor,
+            cardBg: getComputedStyle(card).backgroundColor,
+            cardShadow: getComputedStyle(card).boxShadow,
+            segBg: getComputedStyle(seg).backgroundColor,
+            segShadow: getComputedStyle(seg).boxShadow,
+            expectedSegShadow,
+            navBg: nav ? getComputedStyle(nav).backgroundColor : null,
           };
-          const pressedChip = page.locator('.scope-chip[aria-pressed="true"]').first();
-          const idleChip = page.locator('.scope-chip[aria-pressed="false"]').first();
-          const beforePressed = await readChip(pressedChip);
-          const beforeIdle = await readChip(idleChip);
-          assert.notEqual(beforePressed.bg, beforeIdle.bg, `Android ${theme} 豆瓣范围芯片选中底色应区别于未选中`);
-          assert.notEqual(beforePressed.border, beforeIdle.border, `Android ${theme} 豆瓣范围芯片选中边框应区别于未选中`);
-          await idleChip.click();
-          const afterToggled = await readChip(page.locator('.scope-chip[aria-pressed="true"]').last());
-          assert.equal(afterToggled.bg, beforePressed.bg, `Android ${theme} 切换豆瓣范围芯片后应呈现选中底色`);
-          assert.equal(afterToggled.border, beforePressed.border, `Android ${theme} 切换豆瓣范围芯片后应呈现选中边框`);
+        });
+        assert.equal(surfaces.workspaceBg, expectedSurface.canvas, `${platform} ${theme} 主画布应为统一素白/深炭`);
+        assert.equal(surfaces.cardBg, expectedSurface.card, `${platform} ${theme} 分组卡片应为统一浅石/深炭面板`);
+        assert.equal(surfaces.cardShadow, 'none', `${platform} ${theme} 分组卡片应保持零阴影`);
+        assert.equal(surfaces.segBg, expectedSurface.control, `${platform} ${theme} 分段激活项应为统一控件表面`);
+        assert.equal(surfaces.segShadow, surfaces.expectedSegShadow, `${platform} ${theme} 分段激活项阴影应与 --shadow-segmented-active 一致`);
+        if (platform === 'Android') {
+          assert.equal(surfaces.navBg, expectedSurface.tabbar, `Android ${theme} 底部 Tab Bar 应使用统一中性毛玻璃色`);
+        }
 
-          await page.getByRole('button', {name: '选择 CSV 文件'}).click();
-          await page.locator('.import-decision-card').waitFor();
-          const readCsvPills = () => page.evaluate(() => {
-            const t = document.documentElement.dataset.theme;
-            const decision = document.querySelector('.import-decision-card');
-            const pills = Array.from(document.querySelectorAll('.import-radio-pill')).map(el => {
-              const s = getComputedStyle(el);
-              return {
-                checked: !!el.querySelector(':checked'),
-                bg: s.backgroundColor,
-                border: s.borderColor,
-                shadow: s.boxShadow,
-              };
-            });
+        const readChip = async locator => {
+          await locator.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {}))));
+          return locator.evaluate(el => {
+            const s = getComputedStyle(el);
+            return {bg: s.backgroundColor, border: s.borderColor, pressed: el.getAttribute('aria-pressed')};
+          });
+        };
+        const pressedChip = page.locator('.scope-chip[aria-pressed="true"]').first();
+        const idleChip = page.locator('.scope-chip[aria-pressed="false"]').first();
+        const beforePressed = await readChip(pressedChip);
+        const beforeIdle = await readChip(idleChip);
+        assert.equal(beforeIdle.bg, expectedSurface.control, `${platform} ${theme} 未选豆瓣范围芯片应使用控件表面`);
+        assert.notEqual(beforePressed.bg, beforeIdle.bg, `${platform} ${theme} 豆瓣范围芯片选中底色应区别于未选中`);
+        assert.notEqual(beforePressed.border, beforeIdle.border, `${platform} ${theme} 豆瓣范围芯片选中边框应区别于未选中`);
+        await idleChip.click();
+        const afterToggled = await readChip(page.locator('.scope-chip[aria-pressed="true"]').last());
+        assert.equal(afterToggled.bg, beforePressed.bg, `${platform} ${theme} 切换豆瓣范围芯片后应呈现选中底色`);
+        assert.equal(afterToggled.border, beforePressed.border, `${platform} ${theme} 切换豆瓣范围芯片后应呈现选中边框`);
+
+        await page.getByRole('button', {name: '选择 CSV 文件'}).click();
+        await page.locator('.import-decision-card').waitFor();
+        const readCsvPills = () => page.evaluate(() => {
+          const decision = document.querySelector('.import-decision-card');
+          const pills = Array.from(document.querySelectorAll('.import-radio-pill')).map(el => {
+            const s = getComputedStyle(el);
             return {
-              decisionBg: getComputedStyle(decision).backgroundColor,
-              pills,
-              expectedCanvas: t === 'dark' ? 'rgb(22, 21, 19)' : 'rgb(252, 251, 248)',
-              expectedElevated: t === 'dark' ? 'rgb(34, 32, 29)' : 'rgb(255, 255, 255)',
+              checked: !!el.querySelector(':checked'),
+              bg: s.backgroundColor,
+              border: s.borderColor,
             };
           });
-          const csvBefore = await readCsvPills();
-          assert.equal(csvBefore.decisionBg, csvBefore.expectedCanvas, `Android ${theme} import-decision-card 应保持 canvas 底色`);
-          const checkedPill = csvBefore.pills.find(p => p.checked);
-          const uncheckedPill = csvBefore.pills.find(p => !p.checked);
-          assert.ok(checkedPill && uncheckedPill, `Android ${theme} CSV 待决定选项应同时存在选中项与未选中项`);
-          assert.equal(uncheckedPill.bg, csvBefore.expectedElevated, `Android ${theme} 未选中 import-radio-pill 应保持 elevated 底色`);
-          assert.equal(uncheckedPill.shadow, 'none', `Android ${theme} import-radio-pill 不应新增阴影`);
-          assert.notEqual(checkedPill.bg, uncheckedPill.bg, `Android ${theme} 选中 import-radio-pill 底色应区别于未选中`);
-          assert.notEqual(checkedPill.border, uncheckedPill.border, `Android ${theme} 选中 import-radio-pill 边框应区别于未选中`);
+          return {
+            decisionBg: getComputedStyle(decision).backgroundColor,
+            pills,
+          };
+        });
+        const csvBefore = await readCsvPills();
+        assert.equal(csvBefore.decisionBg, expectedSurface.card, `${platform} ${theme} import-decision-card 应使用统一浅石/深炭内嵌面板`);
+        const checkedPill = csvBefore.pills.find(p => p.checked);
+        const uncheckedPill = csvBefore.pills.find(p => !p.checked);
+        assert.ok(checkedPill && uncheckedPill, `${platform} ${theme} CSV 待决定选项应同时存在选中项与未选中项`);
+        assert.equal(uncheckedPill.bg, expectedSurface.control, `${platform} ${theme} 未选中 import-radio-pill 应使用统一控件表面`);
+        assert.notEqual(checkedPill.bg, uncheckedPill.bg, `${platform} ${theme} 选中 import-radio-pill 底色应区别于未选中`);
+        assert.notEqual(checkedPill.border, uncheckedPill.border, `${platform} ${theme} 选中 import-radio-pill 边框应区别于未选中`);
 
-          await page.locator('.import-radio-pill').filter({hasText: '按提示导入'}).click();
-          const csvAfter = await readCsvPills();
-          assert.equal(csvAfter.pills[0].checked, false);
-          assert.equal(csvAfter.pills[1].checked, true);
-          assert.equal(csvAfter.pills[0].bg, csvAfter.expectedElevated, `Android ${theme} 取消选中后应恢复 elevated 底色`);
-          assert.equal(csvAfter.pills[1].bg, checkedPill.bg, `Android ${theme} 切换选中后应呈现选中底色`);
-          assert.equal(csvAfter.pills[1].border, checkedPill.border, `Android ${theme} 切换选中后应呈现选中边框`);
-          await page.keyboard.press('Escape');
-        }
+        await page.locator('.import-radio-pill').filter({hasText: '按提示导入'}).click();
+        const csvAfter = await readCsvPills();
+        assert.equal(csvAfter.pills[0].checked, false);
+        assert.equal(csvAfter.pills[1].checked, true);
+        assert.equal(csvAfter.pills[0].bg, expectedSurface.control, `${platform} ${theme} 取消选中后应恢复统一控件表面`);
+        assert.equal(csvAfter.pills[1].bg, checkedPill.bg, `${platform} ${theme} 切换选中后应呈现选中底色`);
+        assert.equal(csvAfter.pills[1].border, checkedPill.border, `${platform} ${theme} 切换选中后应呈现选中边框`);
+        await page.keyboard.press('Escape');
+
         await page.getByLabel('豆瓣 ID 或个人主页链接').fill('ahbei');
         await page.getByRole('button', {name: '拉取预览', exact: true}).click();
         await page.locator('.import-result-tag[data-result="conflict"]').waitFor();
@@ -330,13 +345,8 @@ test('双端浅深态悬停、按下与冲突标签叠色对比度 ≥ 4.5:1 且
           ['dialog[open]', '.import-row-item[data-result="conflict"]', '.import-result-tag[data-result="conflict"]'],
         );
         assert.ok(conflictRatio >= 4.5, `${platform} ${theme} 冲突标签对比度 ${conflictRatio.toFixed(2)} < 4.5`);
-        if (platform === 'Android') {
-          const rowBg = await page.locator('.import-row-item[data-result="conflict"]').evaluate(el => ({
-            actual: getComputedStyle(el).backgroundColor,
-            expected: document.documentElement.dataset.theme === 'dark' ? 'rgb(22, 21, 19)' : 'rgb(252, 251, 248)',
-          }));
-          assert.equal(rowBg.actual, rowBg.expected, `Android ${theme} import-row-item 应保持 canvas 底色`);
-        }
+        const rowBg = await page.locator('.import-row-item[data-result="conflict"]').evaluate(el => getComputedStyle(el).backgroundColor);
+        assert.equal(rowBg, expectedSurface.card, `${platform} ${theme} import-row-item 应使用统一浅石/深炭内嵌面板`);
       } finally {
         await page.close();
       }

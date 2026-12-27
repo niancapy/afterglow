@@ -718,7 +718,7 @@ html[data-platform='android'] .source-options label {
 
 @supports (backdrop-filter: blur(1px)) {
   .app-nav {
-    background: var(--surface-translucent);
+    background: var(--surface-tabbar);
     -webkit-backdrop-filter: var(--material-blur);
     backdrop-filter: var(--material-blur);
   }
