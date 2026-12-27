@@ -131,12 +131,14 @@ test('双端浅深态统一色阶、选中态切换与悬停按下冲突标签�
       canvas.width = 1;
       canvas.height = 1;
       const ctx = canvas.getContext('2d', {willReadFrequently: true});
-      const sample = colors => {
+      const sample = layers => {
         ctx.clearRect(0, 0, 1, 1);
-        for (const color of colors) {
+        for (const [color, alpha] of layers) {
+          ctx.globalAlpha = alpha;
           ctx.fillStyle = color;
           ctx.fillRect(0, 0, 1, 1);
         }
+        ctx.globalAlpha = 1;
         const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
         return [r / 255, g / 255, b / 255];
       };
@@ -144,9 +146,16 @@ test('双端浅深态统一色阶、选中态切换与悬停按下冲突标签�
         const lin = c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
         return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
       };
-      const bgColors = ['rgb(255, 255, 255)', ...bgSels.map(sel => getComputedStyle(document.querySelector(sel)).backgroundColor)];
-      const bg = sample(bgColors);
-      const fg = sample([...bgColors, getComputedStyle(document.querySelector(targetSel)).color]);
+      const bgLayers = [
+        ['rgb(255, 255, 255)', 1],
+        ...bgSels.map(sel => {
+          const s = getComputedStyle(document.querySelector(sel));
+          return [s.backgroundColor, Number(s.opacity)];
+        }),
+      ];
+      const targetStyle = getComputedStyle(document.querySelector(targetSel));
+      const bg = sample(bgLayers);
+      const fg = sample([...bgLayers, [targetStyle.color, Number(targetStyle.opacity)]]);
       const l1 = lum(fg), l2 = lum(bg);
       return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
     }, [targetSelector, bgSelectors]);
@@ -207,10 +216,40 @@ test('双端浅深态统一色阶、选中态切换与悬停按下冲突标签�
         await page.goto(origin);
         await page.locator('.shelf-compact .shelf-card').first().waitFor();
 
-        // 1. 紧凑列表书名悬停态（.shelf-compact .shelf-card:hover strong）
+        // 1. 紧凑列表书名悬停态（.shelf-compact .shelf-card:hover strong）与 Android 顶栏按下态透明度叠色
         await page.locator('.shelf-compact .shelf-card').first().hover();
         const shelfHoverRatio = await measureContrast(page, '.shelf-compact .shelf-card:hover strong', ['.workspace', '.shelf-compact .shelf-card:hover']);
         assert.ok(shelfHoverRatio >= 4.5, `${platform} ${theme} 紧凑列表书名悬停对比度 ${shelfHoverRatio.toFixed(2)} < 4.5`);
+        if (platform === 'Android') {
+          const navBtn = page.locator('.android-shell .collection-nav button:not([aria-current="page"])').first();
+          const navBox = await navBtn.boundingBox();
+          await page.mouse.move(navBox.x + navBox.width / 2, navBox.y + navBox.height / 2);
+          await page.mouse.down();
+          const navActiveRatio = await measureContrast(
+            page,
+            '.android-shell .collection-nav button:not([aria-current="page"]):active',
+            ['.workspace', '.android-shell .collection-nav button:not([aria-current="page"]):active'],
+          );
+          await page.mouse.move(0, 0);
+          await page.mouse.up();
+          assert.ok(navActiveRatio >= 4.5, `Android ${theme} 未选分类按下态叠色对比度 ${navActiveRatio.toFixed(2)} < 4.5`);
+
+          await page.locator('.android-shell .shelf-icon-btn').first().click();
+          const cancelBtn = page.locator('.android-shell .shelf-search-cancel');
+          await cancelBtn.waitFor();
+          const cancelBox = await cancelBtn.boundingBox();
+          await page.mouse.move(cancelBox.x + cancelBox.width / 2, cancelBox.y + cancelBox.height / 2);
+          await page.mouse.down();
+          const cancelActiveRatio = await measureContrast(
+            page,
+            '.android-shell .shelf-search-cancel:active',
+            ['.workspace', '.android-shell .shelf-search-cancel:active'],
+          );
+          await page.mouse.move(0, 0);
+          await page.mouse.up();
+          assert.ok(cancelActiveRatio >= 4.5, `Android ${theme} 搜索取消按下态叠色对比度 ${cancelActiveRatio.toFixed(2)} < 4.5`);
+          await cancelBtn.click();
+        }
 
         // 2. 作品详情删除条目悬停态（.entry-menu-destructive:hover）
         await page.locator('.shelf-compact .shelf-card').first().click();

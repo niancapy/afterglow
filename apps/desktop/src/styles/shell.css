@@ -826,7 +826,7 @@ html[data-platform='android'] .source-options label {
 }
 
 .android-shell .collection-nav button:active {
-  opacity: 0.72;
+  opacity: 0.85;
 }
 
 /* 右侧无框 iOS 顶栏图标组（搜索、布局、手动收藏同视觉重量，右缘与书架封面光学齐平） */
@@ -1000,7 +1000,7 @@ html[data-platform='android'] .source-options label {
 }
 
 .android-shell .workspace .shelf-search-bar .shelf-search-cancel:active {
-  opacity: 0.65;
+  opacity: 0.85;
 }
 
 @container (max-width: 18.5rem) {
