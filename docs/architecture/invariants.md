@@ -1,10 +1,21 @@
-# 架构不变量
+# 项目目标、护栏与架构不变量
 
-> **读取时机**：修改模块依赖边界、核心状态真源、高风险模块或跨模块重构前
+> **读取时机**：修改模块依赖边界、核心状态真源、高风险模块、性能关键路径或跨模块重构前
 > **适用路径**：`store/src/**, apps/desktop/src/**, apps/desktop/src-tauri/src/**, apps/desktop/src-tauri/tauri*.conf.json, tools/**, .github/workflows/**`
 
-只记静态检查拦不住的边界与真源；只写文件路径与符号名，不抄实现代码。
-<!-- 当前仅登记已核实的高危区、真源与边界，其余子系统随后续改动增量补齐。 -->
+只记静态检查拦不住的决策标准、边界与真源；只写文件路径与符号名，不抄实现代码。
+<!-- 当前仅登记已核实的目标、护栏、高危区、真源与边界，其余子系统随后续改动增量补齐。 -->
+
+## 项目目标与量化护栏（Goals & Guardrails）
+
+*做架构取舍、性能优化或删减功能时，以此为唯一标尺：*
+
+- **首要目标**：面向 Windows x64/ARM64 与 Android 8.0+ 的本机离线优先书影音游记录工具——收藏与个人经历存于本机、断网可读写回看、作品资料与个人经历分离、凭据与备份严格隔离。
+- **量化护栏（不可退化）**：
+  - 全量离线验收耗时（`pwsh -NoProfile -File tools/verify-windows.ps1`）：`<= <FILL: 实测基线后填入>`
+  - 前端构建耗时（`apps/desktop` 下 `npm.cmd run build`）：`<= <FILL: 实测基线后填入>`
+  - 核心性能参考目标（口径见 [PRD](../PRD.md)，1,000 部收藏 + 10,000 条活动，发布构建 20 次取 P95；基准脚本见 `store/examples/large_library.rs`）：进程冷启至收藏可操作 `<= 3s`、本地详情至可操作 `<= 300ms`、单源搜索响应至卡片可选 `<= 200ms`（当前实测基线：`<FILL>`）。
+  - 数据与资源硬上限（代码与文档确立）：单文件 JSON 备份 `<= 64 MiB`（`docs/PRD.md`、`README.md`）；单次外部来源资料响应 `<= 2 MiB`、图片 `<= 4 MiB`（`apps/desktop/src-tauri/src/sources/http.rs` 的 `append_response`）；公开 Release 资产数固定为 Windows + 清单 4 件、含已签名 Android APK 共 7 件（`.github/workflows/release.yml`）。
 
 ## 模块边界与依赖方向
 

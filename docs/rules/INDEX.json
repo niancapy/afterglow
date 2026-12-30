@@ -1,0 +1,23 @@
+[
+  {
+    "file": "docs/rules/orca-orchestration.md",
+    "title": "Orca 多 Worker 协作契约",
+    "paths": [
+      "AGENTS.md",
+      "LESSONS.md",
+      "REVIEW.md",
+      "docs/plans/**"
+    ]
+  },
+  {
+    "file": "docs/rules/test-standards.md",
+    "title": "测试规范与反灌水测试红线",
+    "paths": [
+      "store/tests/**/*.rs",
+      "apps/desktop/src-tauri/src/**/*.rs",
+      "apps/desktop/tests/**/*.mjs",
+      "tools/**/*.test.*",
+      "**/*.test.*"
+    ]
+  }
+]
