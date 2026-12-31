@@ -9,6 +9,8 @@ paths:
 
 # Orca 多 Worker 协作契约
 
+> 与 `.agents/skills/task-dispatch/SKILL.md` 互补：任务轻重分流（T0–T4）与闸门决策按 `task-dispatch` 执行；本文件约定本仓在 Orca 下执行 T2–T4 隔离施工、多 Worker 角色分工与双端验证的落地细则（人工创建的 Orca worktree 同受非 `agent/` 禁止自动清理红线保护）。
+
 ## 角色与边界
 
 - **主控 Bot（Antigravity）**：与主人对齐需求、执行前置实证与四选一裁决（`Adopt / Adapt / Reject / Ask`）、冻结跨模块接口（如前后端 IPC 与 `apps/desktop/src-tauri/src/sync/contract.ts`）、拆分零重叠文件边界、跟踪 Orca Items、把关合入与汇报，不直接大面积改业务代码。
@@ -22,7 +24,7 @@ paths:
 
 ## 合入收口与反熵增
 
-- 每轮修复或阶段合入收口时，由主控统一执行 `.agents/skills/compound-lessons/SKILL.md`：归档候选错题、把 `Seen >= 3×` 或 P0 优先 `no-prose` 下沉为 0-Token 硬检查并删除文字、同步收紧过时验证命令、清理僵尸规则；改动 `docs/rules/*.md` 后运行 `node scripts/rule-index.mjs write` 并确认 `node scripts/rule-index.mjs check` 通过。
+- 每轮修复或阶段合入收口时，由主控统一执行 `.agents/skills/compound-lessons/SKILL.md`：归档候选错题、把 `Seen >= 3×` 或 P0 优先 `no-prose` 下沉为 0-Token 硬检查或绑定回归测试并移出活跃池、同步收紧过时验证命令、清理僵尸规则；改动 `docs/rules/*.md` 后运行 `node scripts/rule-index.mjs write` 并确认 `node scripts/rule-index.mjs check` 通过，排查当前变更受影响规则可运行 `node scripts/rule-index.mjs for --diff`。
 - 周期性按需触发 `.agents/skills/repo-hygiene/SKILL.md` 的单一子模式（`tool-speed` / `test-purge` / `slop-audit` / `deep-perf`），低风险项直接修，中高风险项给证据待人工确认。
 - 复用同一任务线的 Worker 优先 `orchestration send --to dispatch:<id>`，控制并发总量避免超出服务商并发上限。
 
